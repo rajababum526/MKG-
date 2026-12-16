@@ -1,0 +1,64 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --mkg-bg: #070B14;
+    --mkg-navy: #0B1426;
+    --mkg-surface: #0F182D;
+    --mkg-blue: #1677FF;
+    --mkg-cyan: #00D4FF;
+    --mkg-purple: #8055FF;
+    --mkg-border: rgba(255, 255, 255, 0.08);
+  }
+
+  html {
+    background-color: #070B14;
+    color: #FFFFFF;
+    font-family: 'DM Sans', system-ui, -apple-system, sans-serif;
+    scroll-behavior: smooth;
+  }
+
+  h1, h2, h3, h4, h5, h6, .font-display {
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    text-wrap: balance;
+  }
+
+  code, pre, .font-mono, .tabular-nums {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.mkg-grid-bg {
+  background-image:
+    linear-gradient(to right, rgba(22, 119, 255, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(0, 212, 255, 0.05) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
+.mkg-glass {
+  background: rgba(11, 20, 38, 0.72);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.mkg-surface {
+  background: #0B1426;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.mkg-surface-elevated {
+  background: #0F1A31;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

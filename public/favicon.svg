@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="mkgShield" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1677FF" />
+      <stop offset="55%" stop-color="#00D4FF" />
+      <stop offset="100%" stop-color="#8055FF" />
+    </linearGradient>
+    <linearGradient id="mkgInner" x1="12" y1="10" x2="52" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0B1426" />
+      <stop offset="100%" stop-color="#070B14" />
+    </linearGradient>
+  </defs>
+  <path d="M32 4L54 12.5V29.5C54 43.2 44.6 54.6 32 59.5C19.4 54.6 10 43.2 10 29.5V12.5L32 4Z" fill="url(#mkgInner)" stroke="url(#mkgShield)" stroke-width="2.5"/>
+  <path d="M18 22V41M18 22L24.5 33L31 22V41" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M36 22V41M36 31.5L44 22M36 31.5L45 41" stroke="#00D4FF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="32" cy="12" r="2" fill="#00D4FF"/>
+</svg>
