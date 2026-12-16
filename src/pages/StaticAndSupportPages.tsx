@@ -5,6 +5,7 @@ import { db } from '../lib/firebase';
 import { FAQ_ITEMS } from '../data/catalog';
 import { isValidEmail, makeSafeId, sanitizeText, VALIDATION_LIMITS } from '../lib/validation';
 import founderPortrait from '../assets/images/megha_kumari_gupta_portrait.jpg';
+import { FounderCvSection } from '../components/FounderCvSection';
 
 interface StaticPageProps {
   onNavigate: (path: string) => void;
@@ -104,6 +105,10 @@ export const AboutPage: React.FC<StaticPageProps> = ({ onNavigate }) => (
           </button>
         </div>
       </div>
+    </div>
+
+    <div className="pt-8 border-t border-white/10">
+      <FounderCvSection />
     </div>
   </div>
 );

@@ -23,6 +23,7 @@ import { INITIAL_ARTICLES, FAQ_ITEMS } from '../data/catalog';
 import { CyberLiveCanvas } from '../components/CyberLiveCanvas';
 import { AnimatedCyberShield } from '../components/AnimatedCyberShield';
 import { QuickDefenseWidgets } from '../components/QuickDefenseWidgets';
+import { FounderCvSection } from '../components/FounderCvSection';
 import founderPortrait from '../assets/images/megha_kumari_gupta_portrait.jpg';
 import heroShieldImg from '../assets/images/mkg_hero_shield_1797401147542.jpg';
 import threatIntelImg from '../assets/images/mkg_threat_intel_1797401149166.jpg';
@@ -261,6 +262,11 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
             </div>
           </div>
         </div>
+      </motion.section>
+
+      {/* 5b. Official Founder Curriculum Vitae & Qualifications */}
+      <motion.section {...sectionReveal} className="max-w-7xl mx-auto px-4 sm:px-6 py-20 border-b border-white/10">
+        <FounderCvSection compact />
       </motion.section>
 
       {/* 6. Comprehensive Enterprise Security Suite (Asymmetric Bento Grid) */}
