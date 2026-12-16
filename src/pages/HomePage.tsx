@@ -11,11 +11,18 @@ import {
   FileText,
   CheckCircle2,
   Shield,
+  Network,
+  KeyRound,
+  Activity,
+  Users,
 } from 'lucide-react';
 import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { isValidEmail, makeSafeId, sanitizeText } from '../lib/validation';
 import { INITIAL_ARTICLES, FAQ_ITEMS } from '../data/catalog';
+import { CyberLiveCanvas } from '../components/CyberLiveCanvas';
+import { AnimatedCyberShield } from '../components/AnimatedCyberShield';
+import { QuickDefenseWidgets } from '../components/QuickDefenseWidgets';
 import founderPortrait from '../assets/images/megha_kumari_gupta_portrait.jpg';
 import heroShieldImg from '../assets/images/mkg_hero_shield_1797401147542.jpg';
 import threatIntelImg from '../assets/images/mkg_threat_intel_1797401149166.jpg';
@@ -23,6 +30,13 @@ import threatIntelImg from '../assets/images/mkg_threat_intel_1797401149166.jpg'
 interface HomePageProps {
   onNavigate: (path: string) => void;
 }
+
+const sectionReveal = {
+  initial: { opacity: 0, y: 18 },
+  whileInView: { opacity: 1, y: 0 },
+  viewport: { once: true, amount: 0.12 },
+  transition: { duration: 0.45, ease: [0.16, 1, 0.3, 1] as const },
+};
 
 export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
   const [openFaq, setOpenFaq] = useState<number | null>(0);
@@ -59,14 +73,18 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
   const featuredReports = INITIAL_ARTICLES.filter((a) => a.isResearchReport).slice(0, 3);
 
   return (
-    <div className="bg-[#070B14] text-white">
-      {/* Top Hero & Founder Spotlight */}
+    <div className="bg-[#070B14] text-white overflow-x-hidden">
+      {/* 1. Hero Section with Live Animated Cyber Network Canvas */}
       <section className="relative overflow-hidden mkg-grid-bg border-b border-white/10">
-        <div className="absolute inset-0 bg-gradient-to-b from-[#1677FF]/10 via-transparent to-[#070B14] pointer-events-none" />
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-14 lg:py-20 relative">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-stretch">
+        <div className="absolute inset-0 pointer-events-none opacity-80">
+          <CyberLiveCanvas />
+        </div>
+        <div className="absolute inset-0 bg-gradient-to-b from-[#1677FF]/12 via-transparent to-[#070B14] pointer-events-none" />
+
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-16 lg:py-24 relative z-10">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-stretch">
             <motion.div
-              initial={{ opacity: 0, y: 12 }}
+              initial={{ opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.45 }}
               className="lg:col-span-7 flex flex-col justify-center space-y-6"
@@ -74,22 +92,22 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
               <p className="text-xs font-mono text-[#00D4FF] tracking-wide">
                 Megha Kumari Gupta Cyber Security · Intelligence. Protection. Digital Trust.
               </p>
-              <h1 className="font-display font-extrabold text-4xl sm:text-5xl lg:text-[3.5rem] leading-[1.08] tracking-tight text-white">
+              <h1 className="font-display font-extrabold text-4xl sm:text-5xl lg:text-[3.75rem] leading-[1.06] tracking-tight text-white">
                 SECURE YOUR DIGITAL WORLD.
               </h1>
-              <p className="text-lg sm:text-xl font-medium text-slate-200 leading-snug">
+              <p className="text-lg sm:text-xl font-medium text-slate-200 leading-snug max-w-2xl">
                 Advanced Cybersecurity. Intelligent Protection. A Safer Digital Future.
               </p>
               <p className="text-base text-slate-300 leading-relaxed max-w-2xl">
-                Led by <strong className="text-white">Megha Kumari Gupta</strong>, MKG Cyber Security delivers
-                transparent defensive security diagnostics, live public threat intelligence, AI-assisted incident
-                guidance, and practical digital trust engineering for individuals and organizations.
+                Founded by <strong className="text-white">Megha Kumari Gupta</strong>, MKG Cyber Security delivers
+                live HTTP header and TLS inspections, DNS/SPF/DMARC verification, CISA KEV and NIST NVD threat
+                intelligence, cryptographic privacy tools, and server-secured AI security guidance.
               </p>
               <div className="flex flex-wrap items-center gap-4 pt-2">
                 <button
                   type="button"
                   onClick={() => onNavigate('/tools')}
-                  className="inline-flex items-center gap-2 px-6 py-3 rounded-lg bg-[#1677FF] hover:bg-[#1677FF]/90 text-sm font-semibold text-white transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-2 px-6 py-3.5 rounded-lg bg-[#1677FF] hover:bg-[#1677FF]/90 text-sm font-semibold text-white transition-colors whitespace-nowrap"
                 >
                   Explore Security Tools
                   <ArrowRight className="w-4 h-4" />
@@ -97,7 +115,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
                 <button
                   type="button"
                   onClick={() => onNavigate('/ai-assistant')}
-                  className="inline-flex items-center gap-2 px-5 py-3 rounded-lg border border-white/15 hover:border-[#00D4FF]/60 text-sm font-semibold text-white transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-2 px-5 py-3.5 rounded-lg border border-white/15 hover:border-[#00D4FF]/60 bg-[#0B1426]/60 text-sm font-semibold text-white transition-colors whitespace-nowrap"
                 >
                   Ask MKG Cyber AI
                 </button>
@@ -111,7 +129,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
               </div>
             </motion.div>
 
-            {/* Top Founder & Digital Shield Spotlight */}
+            {/* Top Founder Portrait Spotlight */}
             <motion.div
               initial={{ opacity: 0, scale: 0.98 }}
               animate={{ opacity: 1, scale: 1 }}
@@ -132,7 +150,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
                     <p className="text-xs font-mono text-[#00D4FF]">Founder & Principal Security Architect</p>
                     <h2 className="font-display text-2xl font-bold text-white mt-0.5">Megha Kumari Gupta</h2>
                     <p className="text-sm text-slate-300 leading-relaxed mt-2">
-                      Dedicated to building accessible, evidence-based cybersecurity resilience—helping enterprises,
+                      Committed to building accessible, evidence-based cybersecurity resilience—helping enterprises,
                       developers, and citizens across Nepal and globally defend against phishing, misconfigurations, and
                       emerging digital threats.
                     </p>
@@ -154,8 +172,8 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
         </div>
       </section>
 
-      {/* A. Platform Overview */}
-      <section className="border-b border-white/10 bg-[#0B1426]">
+      {/* 2. Platform Highlights Strip */}
+      <motion.section {...sectionReveal} className="border-b border-white/10 bg-[#0B1426]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-8">
             <div>
@@ -180,12 +198,32 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
             </div>
           </div>
         </div>
-      </section>
+      </motion.section>
 
-      {/* B. Detailed About Megha Kumari Gupta & Security Architecture */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 py-20 border-b border-white/10">
+      {/* 3. Live Interactive Security Workbench (Real Tests Right on Homepage) */}
+      <motion.section {...sectionReveal} className="max-w-7xl mx-auto px-4 sm:px-6 py-20 border-b border-white/10">
+        <QuickDefenseWidgets onNavigate={onNavigate} />
+      </motion.section>
+
+      {/* 4. Interactive Animated Digital Shield & 4-Layer Architecture */}
+      <motion.section {...sectionReveal} className="max-w-7xl mx-auto px-4 sm:px-6 py-20 border-b border-white/10">
+        <div className="max-w-2xl mb-12 space-y-2">
+          <p className="text-xs font-mono text-[#00D4FF]">01. Interactive Defense Architecture</p>
+          <h2 className="font-display text-3xl sm:text-4xl font-bold tracking-tight">
+            Four-Layer Digital Shield by MKG Cyber Security
+          </h2>
+          <p className="text-sm sm:text-base text-slate-300">
+            Select any orbital defense node around the MKG Shield to inspect how our platform protects web applications,
+            domains, cryptographic secrets, and infrastructure intelligence.
+          </p>
+        </div>
+        <AnimatedCyberShield onNavigate={onNavigate} />
+      </motion.section>
+
+      {/* 5. Detailed About Megha Kumari Gupta & Digital Shield Visual */}
+      <motion.section {...sectionReveal} className="max-w-7xl mx-auto px-4 sm:px-6 py-20 border-b border-white/10">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-stretch">
-          <div className="lg:col-span-5 rounded-2xl overflow-hidden border border-white/10 min-h-[300px]">
+          <div className="lg:col-span-5 rounded-2xl overflow-hidden border border-white/10 min-h-[320px]">
             <img
               src={heroShieldImg}
               alt="Megha Kumari Gupta Cyber Security digital shield architecture"
@@ -194,10 +232,8 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
             />
           </div>
           <div className="lg:col-span-7 flex flex-col justify-center space-y-5">
-            <p className="text-xs font-mono text-[#00D4FF]">01. About Megha Kumari Gupta Cyber Security</p>
-            <h2 className="font-display text-3xl font-bold">
-              Intelligence. Protection. Digital Trust.
-            </h2>
+            <p className="text-xs font-mono text-[#00D4FF]">02. About Megha Kumari Gupta Cyber Security</p>
+            <h2 className="font-display text-3xl font-bold">Intelligence. Protection. Digital Trust.</h2>
             <p className="text-base text-slate-300 leading-relaxed">
               <strong className="text-white">Megha Kumari Gupta Cyber Security (MKG Cyber Security)</strong> was
               established by <strong className="text-white">Megha Kumari Gupta</strong> with a clear mandate: make
@@ -225,74 +261,127 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
             </div>
           </div>
         </div>
-      </section>
+      </motion.section>
 
-      {/* C. Security Solutions */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 py-20 border-b border-white/10">
+      {/* 6. Comprehensive Enterprise Security Suite (Asymmetric Bento Grid) */}
+      <motion.section {...sectionReveal} className="max-w-7xl mx-auto px-4 sm:px-6 py-20 border-b border-white/10">
         <div className="max-w-2xl mb-12">
-          <p className="text-xs font-mono text-[#00D4FF] mb-2">02. Security Solutions</p>
+          <p className="text-xs font-mono text-[#00D4FF] mb-2">03. Complete Platform Suite</p>
           <h2 className="font-display text-3xl sm:text-4xl font-bold tracking-tight">
-            Defense Built for Individuals, Developers, and Enterprises
+            Enterprise-Grade Tools for Every Defensive Workflow
           </h2>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-          <div className="mkg-surface rounded-2xl p-7 space-y-4">
-            <ShieldCheck className="w-6 h-6 text-[#00D4FF]" />
-            <h3 className="font-display text-xl font-semibold">Web & Network Posture</h3>
-            <p className="text-sm text-slate-300 leading-relaxed">
-              Audit HTTP security headers, TLS certificates, SPF/DMARC DNS records, and public RDAP allocations on
-              authorized web assets.
+        <div className="grid grid-cols-1 md:grid-cols-6 gap-6">
+          <motion.div
+            whileHover={{ y: -3 }}
+            transition={{ duration: 0.2 }}
+            className="md:col-span-3 mkg-surface-elevated rounded-2xl p-8 space-y-4 flex flex-col justify-between"
+          >
+            <div className="space-y-3">
+              <Globe className="w-6 h-6 text-[#00D4FF]" />
+              <h3 className="font-display text-xl font-bold">Website Security Header & TLS Inspector</h3>
+              <p className="text-sm text-slate-300 leading-relaxed">
+                Evaluate HSTS, Content-Security-Policy, X-Frame-Options, Referrer-Policy, TLS certificate issuers, and
+                passive server fingerprints with SSRF protection.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('/tools')}
+              className="text-sm font-semibold text-[#00D4FF] hover:text-white inline-flex items-center gap-1.5 self-start"
+            >
+              Inspect Website Security <ArrowRight className="w-4 h-4" />
+            </button>
+          </motion.div>
+
+          <motion.div
+            whileHover={{ y: -3 }}
+            transition={{ duration: 0.2 }}
+            className="md:col-span-3 mkg-surface-elevated rounded-2xl p-8 space-y-4 flex flex-col justify-between"
+          >
+            <div className="space-y-3">
+              <Network className="w-6 h-6 text-[#1677FF]" />
+              <h3 className="font-display text-xl font-bold">DNS, SPF, DMARC & RDAP Intelligence</h3>
+              <p className="text-sm text-slate-300 leading-relaxed">
+                Inspect A, AAAA, MX, NS, and TXT records alongside SPF/DMARC anti-spoofing status, domain RDAP
+                registrations, and public IP network allocations.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('/tools')}
+              className="text-sm font-semibold text-[#00D4FF] hover:text-white inline-flex items-center gap-1.5 self-start"
+            >
+              Open Network & DNS Tools <ArrowRight className="w-4 h-4" />
+            </button>
+          </motion.div>
+
+          <motion.div
+            whileHover={{ y: -3 }}
+            transition={{ duration: 0.2 }}
+            className="md:col-span-2 mkg-surface rounded-2xl p-7 space-y-3"
+          >
+            <KeyRound className="w-5 h-5 text-[#00D4FF]" />
+            <h3 className="font-display text-lg font-bold">Cryptographic Password & Hash Lab</h3>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              Generate high-entropy credentials with WebCrypto CSPRNG and verify file/text SHA-256 digests locally.
             </p>
             <button
               type="button"
               onClick={() => onNavigate('/tools')}
-              className="text-sm font-medium text-[#00D4FF] hover:text-white inline-flex items-center gap-1.5"
+              className="text-xs font-semibold text-[#00D4FF] hover:text-white inline-flex items-center gap-1"
             >
-              Inspect Web Security <ArrowRight className="w-4 h-4" />
+              Open Crypto Tools <ArrowRight className="w-3.5 h-3.5" />
             </button>
-          </div>
+          </motion.div>
 
-          <div className="mkg-surface rounded-2xl p-7 space-y-4">
-            <Shield className="w-6 h-6 text-[#1677FF]" />
-            <h3 className="font-display text-xl font-semibold">Risk Assessments & PDF Reports</h3>
-            <p className="text-sm text-slate-300 leading-relaxed">
-              Complete guided personal or organizational security readiness checks and export branded MKG Cyber Security
-              PDF reports immediately.
+          <motion.div
+            whileHover={{ y: -3 }}
+            transition={{ duration: 0.2 }}
+            className="md:col-span-2 mkg-surface rounded-2xl p-7 space-y-3"
+          >
+            <Shield className="w-5 h-5 text-[#1677FF]" />
+            <h3 className="font-display text-lg font-bold">Risk Assessments & PDF Export</h3>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              Complete personal or enterprise readiness audits and export clean MKG Cyber Security PDF reports.
             </p>
             <button
               type="button"
               onClick={() => onNavigate('/tools')}
-              className="text-sm font-medium text-[#00D4FF] hover:text-white inline-flex items-center gap-1.5"
+              className="text-xs font-semibold text-[#00D4FF] hover:text-white inline-flex items-center gap-1"
             >
-              Run Security Assessment <ArrowRight className="w-4 h-4" />
+              Run Risk Audit <ArrowRight className="w-3.5 h-3.5" />
             </button>
-          </div>
+          </motion.div>
 
-          <div className="mkg-surface rounded-2xl p-7 space-y-4">
-            <Radar className="w-6 h-6 text-[#8055FF]" />
-            <h3 className="font-display text-xl font-semibold">Verified Threat Advisories</h3>
-            <p className="text-sm text-slate-300 leading-relaxed">
-              Track actively exploited vulnerabilities from CISA KEV and NIST NVD 2.0 alongside regional security
-              guidance for Nepal and global teams.
+          <motion.div
+            whileHover={{ y: -3 }}
+            transition={{ duration: 0.2 }}
+            className="md:col-span-2 mkg-surface rounded-2xl p-7 space-y-3"
+          >
+            <Users className="w-5 h-5 text-[#8055FF]" />
+            <h3 className="font-display text-lg font-bold">Security Dashboard & Community</h3>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              Track saved browser diagnostic history alongside practitioner discussions and defensive advisories.
             </p>
             <button
               type="button"
-              onClick={() => onNavigate('/threat-intelligence')}
-              className="text-sm font-medium text-[#00D4FF] hover:text-white inline-flex items-center gap-1.5"
+              onClick={() => onNavigate('/security-dashboard')}
+              className="text-xs font-semibold text-[#00D4FF] hover:text-white inline-flex items-center gap-1"
             >
-              View Live Advisories <ArrowRight className="w-4 h-4" />
+              View Security Dashboard <ArrowRight className="w-3.5 h-3.5" />
             </button>
-          </div>
+          </motion.div>
         </div>
-      </section>
+      </motion.section>
 
-      {/* D. Featured Security Tools & E. AI Security Assistant */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 py-20 border-b border-white/10">
+      {/* 7. Featured Security Tools & MKG Cyber AI */}
+      <motion.section {...sectionReveal} className="max-w-7xl mx-auto px-4 sm:px-6 py-20 border-b border-white/10">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-stretch">
           <div className="lg:col-span-7 mkg-surface rounded-2xl p-8 flex flex-col justify-between space-y-6">
             <div className="space-y-3">
-              <p className="text-xs font-mono text-[#00D4FF]">03. Featured Security Tools</p>
+              <p className="text-xs font-mono text-[#00D4FF]">04. Defensive Toolkit</p>
               <h2 className="font-display text-2xl sm:text-3xl font-bold">
                 Practical Defensive Diagnostics Without Guesswork
               </h2>
@@ -335,7 +424,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
               <div className="w-10 h-10 rounded-xl bg-[#1677FF]/15 border border-[#1677FF]/40 flex items-center justify-center">
                 <Bot className="w-5 h-5 text-[#00D4FF]" />
               </div>
-              <p className="text-xs font-mono text-[#00D4FF]">04. AI Security Assistant</p>
+              <p className="text-xs font-mono text-[#00D4FF]">05. AI Security Assistant</p>
               <h2 className="font-display text-2xl font-bold">Meet MKG CYBER AI</h2>
               <p className="text-sm text-slate-300 leading-relaxed">
                 Analyze suspicious emails, decode security headers, understand CVE advisories, and receive step-by-step
@@ -365,13 +454,13 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
             </button>
           </div>
         </div>
-      </section>
+      </motion.section>
 
-      {/* F. Threat Intelligence */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 py-20 border-b border-white/10">
+      {/* 8. Threat Intelligence & Digital Resilience Section */}
+      <motion.section {...sectionReveal} className="max-w-7xl mx-auto px-4 sm:px-6 py-20 border-b border-white/10">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-stretch">
           <div className="lg:col-span-6 flex flex-col justify-center space-y-5 order-2 lg:order-1">
-            <p className="text-xs font-mono text-[#00D4FF]">05. Threat Intelligence</p>
+            <p className="text-xs font-mono text-[#00D4FF]">06. Threat Intelligence</p>
             <h2 className="font-display text-3xl font-bold">
               Real-Time Public Advisories With Verified Source Attribution
             </h2>
@@ -380,7 +469,19 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
               Catalog and NIST National Vulnerability Database (NVD 2.0), distinguishing confirmed exploitation advisories
               from general vulnerability reporting.
             </p>
-            <div className="flex flex-wrap gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+              <div className="p-4 rounded-xl bg-[#0B1426] border border-white/10">
+                <Activity className="w-4 h-4 text-[#00D4FF] mb-1.5" />
+                <p className="font-display text-sm font-semibold">Ransomware Signal Filter</p>
+                <p className="text-xs text-slate-400 mt-1">Isolate CVEs linked to active ransomware campaigns.</p>
+              </div>
+              <div className="p-4 rounded-xl bg-[#0B1426] border border-white/10">
+                <ShieldCheck className="w-4 h-4 text-[#1677FF] mb-1.5" />
+                <p className="font-display text-sm font-semibold">CVSS Severity Analytics</p>
+                <p className="text-xs text-slate-400 mt-1">Visual breakdown across Critical and High NVD flaws.</p>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-3 pt-1">
               <button
                 type="button"
                 onClick={() => onNavigate('/threat-intelligence')}
@@ -397,7 +498,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
               </button>
             </div>
           </div>
-          <div className="lg:col-span-6 rounded-2xl overflow-hidden border border-white/10 min-h-[280px] order-1 lg:order-2">
+          <div className="lg:col-span-6 rounded-2xl overflow-hidden border border-white/10 min-h-[300px] order-1 lg:order-2">
             <img
               src={threatIntelImg}
               alt="Global defensive threat intelligence topology visualization"
@@ -406,15 +507,15 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
             />
           </div>
         </div>
-      </section>
+      </motion.section>
 
-      {/* G. Latest Cybersecurity News & H. Research and Reports */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 py-20 border-b border-white/10">
+      {/* 9. Latest Cybersecurity News & Research Reports */}
+      <motion.section {...sectionReveal} className="max-w-7xl mx-auto px-4 sm:px-6 py-20 border-b border-white/10">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
           <div>
             <div className="flex items-center justify-between mb-6">
               <div>
-                <p className="text-xs font-mono text-[#00D4FF]">06. Latest Cybersecurity News</p>
+                <p className="text-xs font-mono text-[#00D4FF]">07. Latest Cybersecurity News</p>
                 <h2 className="font-display text-2xl font-bold mt-1">Briefings & Tutorials</h2>
               </div>
               <button
@@ -446,7 +547,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
           <div>
             <div className="flex items-center justify-between mb-6">
               <div>
-                <p className="text-xs font-mono text-[#00D4FF]">07. Research & Reports</p>
+                <p className="text-xs font-mono text-[#00D4FF]">08. Research & Reports</p>
                 <h2 className="font-display text-2xl font-bold mt-1">Technical Whitepapers</h2>
               </div>
               <button
@@ -475,12 +576,12 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
             </div>
           </div>
         </div>
-      </section>
+      </motion.section>
 
-      {/* I. Frequently Asked Questions */}
-      <section className="max-w-4xl mx-auto px-4 sm:px-6 py-20 border-b border-white/10">
+      {/* 10. Frequently Asked Questions */}
+      <motion.section {...sectionReveal} className="max-w-4xl mx-auto px-4 sm:px-6 py-20 border-b border-white/10">
         <div className="text-center mb-10">
-          <p className="text-xs font-mono text-[#00D4FF] mb-2">08. Frequently Asked Questions</p>
+          <p className="text-xs font-mono text-[#00D4FF] mb-2">09. Frequently Asked Questions</p>
           <h2 className="font-display text-3xl font-bold">Clarity on Security, Tools, and Governance</h2>
         </div>
         <div className="space-y-3">
@@ -506,13 +607,13 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
             </div>
           ))}
         </div>
-      </section>
+      </motion.section>
 
-      {/* J. Newsletter Subscription */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 py-20">
+      {/* 11. Security Advisories Newsletter & Direct Trust Desk CTA */}
+      <motion.section {...sectionReveal} className="max-w-7xl mx-auto px-4 sm:px-6 py-20">
         <div className="mkg-surface-elevated rounded-2xl p-8 sm:p-12 flex flex-col lg:flex-row lg:items-center justify-between gap-8">
           <div className="max-w-xl space-y-2">
-            <p className="text-xs font-mono text-[#00D4FF]">09. Security Advisories Newsletter</p>
+            <p className="text-xs font-mono text-[#00D4FF]">10. Security Advisories Newsletter</p>
             <h2 className="font-display text-2xl sm:text-3xl font-bold">
               Receive Defensive Briefings from MKG Cyber Security
             </h2>
@@ -550,7 +651,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
             )}
           </form>
         </div>
-      </section>
+      </motion.section>
     </div>
   );
 };

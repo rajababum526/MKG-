@@ -34,7 +34,7 @@ export const Layout: React.FC<LayoutProps> = ({ currentPath, onNavigate, childre
       {/* Top Bar Contract: 3 zones separated by gap-8 */}
       <header className="sticky top-0 z-40 border-b border-white/10 bg-[#070B14]/85 backdrop-blur-xl">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
-          {/* Zone 1: Brand Wordmark */}
+          {/* Zone 1: Brand Wordmark with Megha Kumari Gupta image logo */}
           <a
             href="/"
             onClick={(e) => handleLink(e, '/')}
@@ -170,162 +170,16 @@ export const Layout: React.FC<LayoutProps> = ({ currentPath, onNavigate, childre
 
       <main className="flex-1">{children}</main>
 
-      {/* Official MKG Cyber Security Footer */}
+      {/* Clean Minimal Footer (removed the Platform / Knowledge & Leadership / Trust & Support link lists) */}
       <footer className="border-t border-white/10 bg-[#050811] text-slate-300">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-14">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-10 pb-12 border-b border-white/10">
-            <div className="lg:col-span-2 space-y-4">
-              <BrandLogo variant="horizontal" />
-              <p className="text-sm font-medium text-[#00D4FF]">Intelligence. Protection. Digital Trust.</p>
-              <p className="text-sm text-slate-400 leading-relaxed max-w-md">
-                Founded by Megha Kumari Gupta. Delivering defensive cybersecurity tools, verified threat intelligence,
-                AI-assisted security guidance, and digital trust engineering.
-              </p>
-            </div>
-
-            <div className="space-y-3">
-              <h3 className="font-display text-sm font-semibold text-white">Platform</h3>
-              <ul className="space-y-2 text-sm text-slate-400">
-                <li>
-                  <a href="/tools" onClick={(e) => handleLink(e, '/tools')} className="hover:text-white transition-colors">
-                    Security Tools
-                  </a>
-                </li>
-                <li>
-                  <a
-                    href="/ai-assistant"
-                    onClick={(e) => handleLink(e, '/ai-assistant')}
-                    className="hover:text-white transition-colors"
-                  >
-                    MKG Cyber AI
-                  </a>
-                </li>
-                <li>
-                  <a
-                    href="/threat-intelligence"
-                    onClick={(e) => handleLink(e, '/threat-intelligence')}
-                    className="hover:text-white transition-colors"
-                  >
-                    Threat Intelligence
-                  </a>
-                </li>
-                <li>
-                  <a
-                    href="/security-dashboard"
-                    onClick={(e) => handleLink(e, '/security-dashboard')}
-                    className="hover:text-white transition-colors"
-                  >
-                    Security Dashboard
-                  </a>
-                </li>
-              </ul>
-            </div>
-
-            <div className="space-y-3">
-              <h3 className="font-display text-sm font-semibold text-white">Knowledge & Leadership</h3>
-              <ul className="space-y-2 text-sm text-slate-400">
-                <li>
-                  <a href="/about" onClick={(e) => handleLink(e, '/about')} className="hover:text-white transition-colors">
-                    About Us
-                  </a>
-                </li>
-                <li>
-                  <a href="/news" onClick={(e) => handleLink(e, '/news')} className="hover:text-white transition-colors">
-                    Blog
-                  </a>
-                </li>
-                <li>
-                  <a href="/research" onClick={(e) => handleLink(e, '/research')} className="hover:text-white transition-colors">
-                    Research
-                  </a>
-                </li>
-                <li>
-                  <a href="/community" onClick={(e) => handleLink(e, '/community')} className="hover:text-white transition-colors">
-                    Community
-                  </a>
-                </li>
-                <li>
-                  <a
-                    href="/documentation"
-                    onClick={(e) => handleLink(e, '/documentation')}
-                    className="hover:text-white transition-colors"
-                  >
-                    Documentation
-                  </a>
-                </li>
-                <li>
-                  <a href="/pricing" onClick={(e) => handleLink(e, '/pricing')} className="hover:text-white transition-colors">
-                    Pricing
-                  </a>
-                </li>
-              </ul>
-            </div>
-
-            <div className="space-y-3">
-              <h3 className="font-display text-sm font-semibold text-white">Trust & Support</h3>
-              <ul className="space-y-2 text-sm text-slate-400">
-                <li>
-                  <a href="/contact" onClick={(e) => handleLink(e, '/contact')} className="hover:text-white transition-colors">
-                    Contact
-                  </a>
-                </li>
-                <li>
-                  <a
-                    href="/help-center"
-                    onClick={(e) => handleLink(e, '/help-center')}
-                    className="hover:text-white transition-colors"
-                  >
-                    Help Center
-                  </a>
-                </li>
-                <li>
-                  <a href="/faq" onClick={(e) => handleLink(e, '/faq')} className="hover:text-white transition-colors">
-                    FAQ
-                  </a>
-                </li>
-                <li>
-                  <a
-                    href="/privacy-policy"
-                    onClick={(e) => handleLink(e, '/privacy-policy')}
-                    className="hover:text-white transition-colors"
-                  >
-                    Privacy Policy
-                  </a>
-                </li>
-                <li>
-                  <a href="/terms" onClick={(e) => handleLink(e, '/terms')} className="hover:text-white transition-colors">
-                    Terms & Conditions
-                  </a>
-                </li>
-                <li>
-                  <a
-                    href="/responsible-disclosure"
-                    onClick={(e) => handleLink(e, '/responsible-disclosure')}
-                    className="hover:text-white transition-colors"
-                  >
-                    Responsible Disclosure
-                  </a>
-                </li>
-              </ul>
-            </div>
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+          <div className="space-y-2">
+            <BrandLogo variant="horizontal" />
+            <p className="text-xs text-[#00D4FF]">Intelligence. Protection. Digital Trust.</p>
           </div>
-
-          <div className="pt-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-slate-400">
-            <div>
-              <p className="font-semibold text-white">MEGHA KUMARI GUPTA CYBER SECURITY</p>
-              <p className="mt-1">© 2026 Megha Kumari Gupta Cyber Security. All Rights Reserved.</p>
-            </div>
-            <div className="flex items-center gap-5">
-              <a href="/about" onClick={(e) => handleLink(e, '/about')} className="hover:text-white transition-colors">
-                Megha Kumari Gupta
-              </a>
-              <a href="/tools" onClick={(e) => handleLink(e, '/tools')} className="hover:text-white transition-colors">
-                Security Tools
-              </a>
-              <a href="/contact" onClick={(e) => handleLink(e, '/contact')} className="hover:text-white transition-colors">
-                Contact
-              </a>
-            </div>
+          <div className="text-xs text-slate-400 md:text-right">
+            <p className="font-semibold text-white">MEGHA KUMARI GUPTA CYBER SECURITY</p>
+            <p className="mt-1">© 2026 Megha Kumari Gupta Cyber Security. All Rights Reserved.</p>
           </div>
         </div>
       </footer>

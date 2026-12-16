@@ -54,6 +54,45 @@
   border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
+@keyframes mkg-spin-slow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes mkg-spin-reverse {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes mkg-float {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+.animate-mkg-spin {
+  animation: mkg-spin-slow 24s linear infinite;
+}
+
+.animate-mkg-spin-reverse {
+  animation: mkg-spin-reverse 32s linear infinite;
+}
+
+.animate-mkg-float {
+  animation: mkg-float 5.5s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
