@@ -13,7 +13,6 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '..');
 const DATA_DIR = path.resolve(ROOT_DIR, 'data');
-export const PDF_UPLOAD_DIR = path.resolve(DATA_DIR, 'loksewa-pdfs');
 const SITE_CONTENT_FILE = path.resolve(DATA_DIR, 'site-content.json');
 const LOKSEWA_INDEX_FILE = path.resolve(DATA_DIR, 'loksewa-notes.json');
 const ADMIN_AUTH_FILE = path.resolve(DATA_DIR, 'admin-auth.json');
@@ -33,20 +32,73 @@ function ensureDirs() {
   if (!fs.existsSync(DATA_DIR)) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
   }
-  if (!fs.existsSync(PDF_UPLOAD_DIR)) {
-    fs.mkdirSync(PDF_UPLOAD_DIR, { recursive: true });
-  }
 }
 
-export function resolveSafePdfPath(storedFileName: string): string | null {
-  if (!/^[a-zA-Z0-9_-]+\.pdf$/.test(storedFileName)) {
-    return null;
+export type ParsedDriveUrl =
+  | {
+      valid: true;
+      fileId: string;
+      driveUrl: string;
+      previewUrl: string;
+      downloadUrl: string;
+    }
+  | { valid: false; error: string };
+
+const DRIVE_FILE_ID_RE = /^[a-zA-Z0-9_-]{10,120}$/;
+
+export function parseGoogleDrivePdfUrl(rawUrl: unknown): ParsedDriveUrl {
+  if (typeof rawUrl !== 'string' || !rawUrl.trim()) {
+    return { valid: false, error: 'Please paste a Google Drive PDF URL.' };
   }
-  const resolved = path.resolve(PDF_UPLOAD_DIR, storedFileName);
-  if (!resolved.startsWith(PDF_UPLOAD_DIR + path.sep)) {
-    return null;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl.trim());
+  } catch {
+    return { valid: false, error: 'Please enter a valid https:// Google Drive URL.' };
   }
-  return resolved;
+
+  if (parsed.protocol !== 'https:') {
+    return { valid: false, error: 'Google Drive URL must start with https://' };
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  if (host !== 'drive.google.com' && host !== 'docs.google.com') {
+    return {
+      valid: false,
+      error: 'Only Google Drive links (drive.google.com or docs.google.com) are supported.',
+    };
+  }
+
+  let fileId = '';
+
+  // Format 1: /file/d/<ID>/view or /document/d/<ID>/...
+  const pathMatch = parsed.pathname.match(/\/(?:file|document|presentation|spreadsheets)\/d\/([a-zA-Z0-9_-]+)/);
+  if (pathMatch && pathMatch[1]) {
+    fileId = pathMatch[1];
+  }
+
+  // Format 2: /open?id=<ID> or /uc?id=<ID>&export=download
+  if (!fileId) {
+    const queryId = parsed.searchParams.get('id');
+    if (queryId) fileId = queryId.trim();
+  }
+
+  if (!fileId || !DRIVE_FILE_ID_RE.test(fileId)) {
+    return {
+      valid: false,
+      error:
+        'Could not find a valid Google Drive file ID. Use a share link like https://drive.google.com/file/d/FILE_ID/view?usp=sharing',
+    };
+  }
+
+  return {
+    valid: true,
+    fileId,
+    driveUrl: `https://drive.google.com/file/d/${fileId}/view`,
+    previewUrl: `https://drive.google.com/file/d/${fileId}/preview`,
+    downloadUrl: `https://drive.google.com/uc?export=download&id=${fileId}`,
+  };
 }
 
 function timingSafeHexEqual(a: string, b: string): boolean {
@@ -387,9 +439,20 @@ export function writeLoksewaNotesMeta(notes: LoksewaNoteMeta[]): void {
 }
 
 export function toPublicLoksewaNote(note: LoksewaNoteMeta): LoksewaPublicNote {
-  const { storedFileName: _hidden, ...rest } = note;
   return {
-    ...rest,
-    downloadUrl: `/api/loksewa/files/${encodeURIComponent(note.id)}`,
+    id: note.id,
+    title: note.title,
+    subject: note.subject,
+    level: note.level,
+    language: note.language,
+    description: note.description,
+    driveFileId: note.driveFileId,
+    driveUrl: note.driveUrl,
+    previewUrl: note.previewUrl,
+    downloadUrl: note.downloadUrl,
+    opens: Number(note.opens) || 0,
+    featured: Boolean(note.featured),
+    published: Boolean(note.published),
+    addedAt: note.addedAt,
   };
 }

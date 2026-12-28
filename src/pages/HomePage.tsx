@@ -440,11 +440,12 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
                     Preview &amp; Filter
                   </button>
                   <a
-                    href={`${note.downloadUrl}?download=1`}
-                    download={note.originalFileName}
+                    href={note.driveUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 text-xs font-semibold text-white hover:text-[#00D4FF]"
                   >
-                    <Download className="w-3.5 h-3.5" /> PDF
+                    <Download className="w-3.5 h-3.5" /> Open PDF
                   </a>
                 </div>
               </div>

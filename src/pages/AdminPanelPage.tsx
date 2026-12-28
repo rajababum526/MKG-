@@ -2,8 +2,8 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import {
   Shield,
-  FileUp,
-  FileText,
+  Link2,
+  ExternalLink,
   Trash2,
   Eye,
   Download,
@@ -41,25 +41,6 @@ import {
 } from '../types/siteContent';
 
 type AdminTab = 'overview' | 'loksewa' | 'content' | 'articles' | 'cv' | 'security';
-
-function formatBytes(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return '0 KB';
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-}
-
-function readFileAsBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = typeof reader.result === 'string' ? reader.result : '';
-      const commaIdx = result.indexOf(',');
-      resolve(commaIdx >= 0 ? result.slice(commaIdx + 1) : result);
-    };
-    reader.onerror = () => reject(new Error('Could not read the selected PDF file.'));
-    reader.readAsDataURL(file);
-  });
-}
 
 export const AdminPanelPage: React.FC<{ onNavigate: (path: string) => void }> = ({ onNavigate }) => {
   const {
@@ -124,17 +105,16 @@ export const AdminPanelPage: React.FC<{ onNavigate: (path: string) => void }> = 
     return () => window.clearInterval(id);
   }, [adminExpiresAt, isAdmin]);
 
-  // Loksewa PDF Upload Form
+  // Loksewa Google Drive PDF Form
   const [pdfTitle, setPdfTitle] = useState('');
+  const [pdfDriveUrl, setPdfDriveUrl] = useState('');
   const [pdfSubject, setPdfSubject] = useState<string>(LOKSEWA_SUBJECTS[0]);
   const [pdfLevel, setPdfLevel] = useState<string>(LOKSEWA_LEVELS[0]);
   const [pdfLanguage, setPdfLanguage] = useState<'Nepali' | 'English' | 'Bilingual'>('Bilingual');
   const [pdfDescription, setPdfDescription] = useState('');
   const [pdfFeatured, setPdfFeatured] = useState(false);
   const [pdfPublished, setPdfPublished] = useState(true);
-  const [pdfFile, setPdfFile] = useState<File | null>(null);
-  const [dragOver, setDragOver] = useState(false);
-  const [uploadingPdf, setUploadingPdf] = useState(false);
+  const [savingNote, setSavingNote] = useState(false);
   const [editingNote, setEditingNote] = useState<LoksewaPublicNote | null>(null);
   const [previewNote, setPreviewNote] = useState<LoksewaPublicNote | null>(null);
 
@@ -217,36 +197,19 @@ export const AdminPanelPage: React.FC<{ onNavigate: (path: string) => void }> = 
     }
   };
 
-  const handlePickPdf = (file: File | null) => {
-    if (!file) return;
-    if (!file.name.toLowerCase().endsWith('.pdf')) {
-      notify('err', 'Only PDF (.pdf) files are allowed.');
-      return;
-    }
-    if (file.size > 10 * 1024 * 1024) {
-      notify('err', 'PDF file exceeds the 10 MB maximum size.');
-      return;
-    }
-    setPdfFile(file);
-    if (!pdfTitle.trim()) {
-      setPdfTitle(file.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').trim());
-    }
-  };
-
-  const handleUploadPdf = async (e: React.FormEvent) => {
+  const handleAddDrivePdf = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!adminToken) return;
-    if (!pdfFile) {
-      notify('err', 'Please select a PDF file to upload.');
-      return;
-    }
     if (!pdfTitle.trim()) {
       notify('err', 'Please enter a title for the Loksewa note.');
       return;
     }
-    setUploadingPdf(true);
+    if (!pdfDriveUrl.trim()) {
+      notify('err', 'Please paste a Google Drive PDF URL.');
+      return;
+    }
+    setSavingNote(true);
     try {
-      const contentBase64 = await readFileAsBase64(pdfFile);
       const res = await fetch('/api/admin/loksewa/notes', {
         method: 'POST',
         headers: {
@@ -255,32 +218,31 @@ export const AdminPanelPage: React.FC<{ onNavigate: (path: string) => void }> = 
         },
         body: JSON.stringify({
           title: pdfTitle.trim(),
+          driveUrl: pdfDriveUrl.trim(),
           subject: pdfSubject,
           level: pdfLevel,
           language: pdfLanguage,
           description: pdfDescription.trim(),
           featured: pdfFeatured,
           published: pdfPublished,
-          fileName: pdfFile.name,
-          contentBase64,
         }),
       });
       const data = await res.json();
       if (!res.ok) {
-        notify('err', data.error || 'Upload failed.');
+        notify('err', data.error || 'Could not save Google Drive link.');
       } else {
-        notify('ok', `"${pdfTitle.trim()}" uploaded successfully.`);
+        notify('ok', `"${pdfTitle.trim()}" added successfully.`);
         setPdfTitle('');
+        setPdfDriveUrl('');
         setPdfDescription('');
         setPdfFeatured(false);
         setPdfPublished(true);
-        setPdfFile(null);
         await refreshLoksewaNotes(true);
       }
     } catch (err) {
-      notify('err', err instanceof Error ? err.message : 'Network error uploading PDF.');
+      notify('err', err instanceof Error ? err.message : 'Network error saving PDF link.');
     } finally {
-      setUploadingPdf(false);
+      setSavingNote(false);
     }
   };
 
@@ -445,7 +407,7 @@ export const AdminPanelPage: React.FC<{ onNavigate: (path: string) => void }> = 
   }
 
   const publishedCount = loksewaNotes.filter((n) => n.published).length;
-  const totalDownloads = loksewaNotes.reduce((sum, n) => sum + (n.downloads || 0), 0);
+  const totalOpens = loksewaNotes.reduce((sum, n) => sum + (n.opens || 0), 0);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 space-y-8">
@@ -513,7 +475,7 @@ export const AdminPanelPage: React.FC<{ onNavigate: (path: string) => void }> = 
       <div className="flex flex-wrap gap-2">
         {[
           { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-          { id: 'loksewa', label: `Loksewa PDFs (${loksewaNotes.length})`, icon: FileUp },
+          { id: 'loksewa', label: `Loksewa PDFs (${loksewaNotes.length})`, icon: Link2 },
           { id: 'content', label: 'Site Content', icon: Edit3 },
           { id: 'articles', label: 'FAQs & Articles', icon: Newspaper },
           { id: 'cv', label: 'Founder CV', icon: UserCheck },
@@ -542,7 +504,7 @@ export const AdminPanelPage: React.FC<{ onNavigate: (path: string) => void }> = 
             {[
               { label: 'Loksewa PDFs', value: loksewaNotes.length, color: 'text-white' },
               { label: 'Published PDFs', value: publishedCount, color: 'text-[#00D4FF]' },
-              { label: 'PDF Downloads', value: totalDownloads, color: 'text-emerald-400' },
+              { label: 'PDF Opens', value: totalOpens, color: 'text-emerald-400' },
               { label: 'Custom Articles', value: content.customArticles.length, color: 'text-white' },
               { label: 'Live FAQs', value: content.faqs.length, color: 'text-[#00D4FF]' },
             ].map((kpi) => (
@@ -558,7 +520,7 @@ export const AdminPanelPage: React.FC<{ onNavigate: (path: string) => void }> = 
               <h2 className="font-display text-lg font-bold">Loksewa PDF Notes by Subject</h2>
               {chartData.length === 0 ? (
                 <div className="h-56 flex items-center justify-center text-sm text-slate-400 text-center px-6">
-                  Upload your first Loksewa PDF note in the Loksewa PDFs tab to populate subject analytics.
+                  Add your first Google Drive PDF link in the Loksewa PDFs tab to populate subject analytics.
                 </div>
               ) : (
                 <div className="h-64 w-full">
@@ -592,8 +554,8 @@ export const AdminPanelPage: React.FC<{ onNavigate: (path: string) => void }> = 
                     onClick={() => setTab('loksewa')}
                     className="w-full text-left p-4 rounded-xl bg-[#070B14] border border-white/10 hover:border-[#00D4FF]/50 transition-colors"
                   >
-                    <p className="font-display text-sm font-semibold text-white">Upload Loksewa PDF Notes</p>
-                    <p className="text-xs text-slate-400 mt-0.5">Add Computer, Cyber, GK, IQ, or Banking PDFs</p>
+                    <p className="font-display text-sm font-semibold text-white">Add Google Drive PDF Notes</p>
+                    <p className="text-xs text-slate-400 mt-0.5">Link public Computer, Cyber, GK, IQ, or Banking PDFs</p>
                   </button>
                   <button
                     type="button"
@@ -624,44 +586,34 @@ export const AdminPanelPage: React.FC<{ onNavigate: (path: string) => void }> = 
       {/* TAB: LOKSEWA PDF NOTES */}
       {tab === 'loksewa' && (
         <div className="space-y-8">
-          {/* Upload Card */}
-          <form onSubmit={handleUploadPdf} className="mkg-surface-elevated rounded-2xl p-6 sm:p-8 space-y-5">
+          {/* Add Google Drive PDF URL Card */}
+          <form onSubmit={handleAddDrivePdf} className="mkg-surface-elevated rounded-2xl p-6 sm:p-8 space-y-5">
             <div>
-              <h2 className="font-display text-xl font-bold text-white">Upload New Loksewa PDF Note</h2>
-              <p className="text-xs text-slate-400 mt-1">
-                Verified server-side as genuine PDF (%PDF- header), max 10 MB, stored safely under an isolated server directory.
+              <h2 className="font-display text-xl font-bold text-white">Add Loksewa Google Drive PDF URL</h2>
+              <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+                Paste a public Google Drive PDF link. In Google Drive, set Share access to{' '}
+                <strong className="text-slate-200">&ldquo;Anyone with the link → Viewer&rdquo;</strong> so visitors can
+                open and read the PDF directly without any sign-up or login.
               </p>
             </div>
 
-            {/* Drag & Drop Picker */}
-            <div
-              onDragOver={(e) => {
-                e.preventDefault();
-                setDragOver(true);
-              }}
-              onDragLeave={() => setDragOver(false)}
-              onDrop={(e) => {
-                e.preventDefault();
-                setDragOver(false);
-                handlePickPdf(e.dataTransfer.files?.[0] || null);
-              }}
-              className={`rounded-xl border-2 border-dashed p-6 text-center transition-colors ${
-                dragOver ? 'border-[#00D4FF] bg-[#00D4FF]/10' : 'border-white/20 bg-[#070B14]'
-              }`}
-            >
-              <FileUp className="w-7 h-7 text-[#00D4FF] mx-auto mb-2" />
-              <p className="text-sm font-medium text-white">
-                {pdfFile ? `${pdfFile.name} (${formatBytes(pdfFile.size)})` : 'Drag & drop a PDF file here, or browse'}
-              </p>
-              <label className="inline-block mt-3 px-4 py-2 rounded-lg bg-[#1677FF]/20 border border-[#1677FF]/50 text-xs font-semibold text-[#00D4FF] cursor-pointer hover:bg-[#1677FF]/30">
-                Choose PDF File
+            <div>
+              <label className="block text-xs text-slate-300 mb-1">Google Drive PDF URL</label>
+              <div className="relative">
+                <Link2 className="w-4 h-4 text-[#00D4FF] absolute left-3.5 top-3.5" />
                 <input
-                  type="file"
-                  accept="application/pdf,.pdf"
-                  className="hidden"
-                  onChange={(e) => handlePickPdf(e.target.files?.[0] || null)}
+                  type="url"
+                  value={pdfDriveUrl}
+                  onChange={(e) => setPdfDriveUrl(e.target.value)}
+                  required
+                  placeholder="https://drive.google.com/file/d/YOUR_FILE_ID/view?usp=sharing"
+                  className="w-full pl-10 pr-4 py-2.5 rounded-lg bg-[#070B14] border border-white/15 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-[#00D4FF]"
                 />
-              </label>
+              </div>
+              <p className="text-[11px] text-slate-500 mt-1.5">
+                Supports standard share links (<code className="font-mono">/file/d/ID/view</code>,{' '}
+                <code className="font-mono">/open?id=ID</code>, <code className="font-mono">/uc?id=ID</code>).
+              </p>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -752,19 +704,19 @@ export const AdminPanelPage: React.FC<{ onNavigate: (path: string) => void }> = 
 
             <button
               type="submit"
-              disabled={uploadingPdf}
+              disabled={savingNote}
               className="inline-flex items-center gap-2 px-6 py-3 rounded-lg bg-[#1677FF] hover:bg-[#1677FF]/90 disabled:opacity-60 text-sm font-semibold text-white"
             >
-              <FileUp className="w-4 h-4" />
-              {uploadingPdf ? 'Uploading PDF...' : 'Upload Loksewa PDF'}
+              <Link2 className="w-4 h-4" />
+              {savingNote ? 'Saving Link...' : 'Add Google Drive PDF'}
             </button>
           </form>
 
           {/* Manage Existing Notes */}
           <div className="mkg-surface rounded-2xl p-6 space-y-4">
-            <h2 className="font-display text-xl font-bold">Manage Uploaded PDF Notes ({loksewaNotes.length})</h2>
+            <h2 className="font-display text-xl font-bold">Manage Google Drive PDF Notes ({loksewaNotes.length})</h2>
             {loksewaNotes.length === 0 ? (
-              <p className="text-sm text-slate-400 py-4">No Loksewa PDF notes uploaded yet.</p>
+              <p className="text-sm text-slate-400 py-4">No Google Drive PDF notes added yet.</p>
             ) : (
               <div className="space-y-3">
                 {loksewaNotes.map((note) => (
@@ -774,7 +726,7 @@ export const AdminPanelPage: React.FC<{ onNavigate: (path: string) => void }> = 
                   >
                     <div className="space-y-1 min-w-0">
                       <p className="text-xs font-mono text-[#00D4FF]">
-                        {note.subject} · {note.level} · {note.language} · {formatBytes(note.fileSizeBytes)} · {note.downloads} downloads
+                        {note.subject} · {note.level} · {note.language} · {note.opens || 0} opens
                       </p>
                       <p className="font-display text-base font-bold text-white truncate">
                         {note.title}
@@ -825,8 +777,18 @@ export const AdminPanelPage: React.FC<{ onNavigate: (path: string) => void }> = 
                         <Eye className="w-3.5 h-3.5" />
                       </button>
                       <a
-                        href={`${note.downloadUrl}?download=1`}
-                        download={note.originalFileName}
+                        href={note.driveUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title="Open in Google Drive"
+                        className="p-2 rounded-lg border border-white/15 text-slate-300 hover:text-[#00D4FF]"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                      <a
+                        href={note.downloadUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
                         title="Download PDF"
                         className="p-2 rounded-lg border border-white/15 text-slate-300 hover:text-white"
                       >
@@ -1516,6 +1478,14 @@ export const AdminPanelPage: React.FC<{ onNavigate: (path: string) => void }> = 
               type="text"
               value={editingNote.title}
               onChange={(e) => setEditingNote({ ...editingNote, title: e.target.value })}
+              placeholder="Note Title"
+              className="w-full px-3.5 py-2.5 rounded-lg bg-[#070B14] border border-white/15 text-sm text-white"
+            />
+            <input
+              type="url"
+              value={editingNote.driveUrl}
+              onChange={(e) => setEditingNote({ ...editingNote, driveUrl: e.target.value })}
+              placeholder="https://drive.google.com/file/d/FILE_ID/view?usp=sharing"
               className="w-full px-3.5 py-2.5 rounded-lg bg-[#070B14] border border-white/15 text-sm text-white"
             />
             <div className="grid grid-cols-2 gap-3">
@@ -1561,6 +1531,7 @@ export const AdminPanelPage: React.FC<{ onNavigate: (path: string) => void }> = 
                 onClick={() =>
                   handlePatchNote(editingNote.id, {
                     title: editingNote.title,
+                    driveUrl: editingNote.driveUrl,
                     subject: editingNote.subject,
                     level: editingNote.level,
                     description: editingNote.description,
@@ -1587,11 +1558,22 @@ export const AdminPanelPage: React.FC<{ onNavigate: (path: string) => void }> = 
           >
             <div className="flex items-center justify-between gap-4 px-5 py-4 border-b border-white/10">
               <p className="font-display text-sm font-bold text-white truncate">{previewNote.title}</p>
-              <button type="button" onClick={() => setPreviewNote(null)} className="text-slate-300 hover:text-white">
-                <X className="w-4 h-4" />
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                <a
+                  href={previewNote.driveUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-white/15 hover:border-[#00D4FF]/60 text-xs font-semibold text-white"
+                >
+                  <ExternalLink className="w-3.5 h-3.5 text-[#00D4FF]" />
+                  Open in New Tab
+                </a>
+                <button type="button" onClick={() => setPreviewNote(null)} className="text-slate-300 hover:text-white">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             </div>
-            <iframe src={previewNote.downloadUrl} title={previewNote.title} className="flex-1 w-full bg-[#0B1426]" />
+            <iframe src={previewNote.previewUrl} title={previewNote.title} allow="autoplay" className="flex-1 w-full bg-[#0B1426]" />
           </div>
         </div>
       )}

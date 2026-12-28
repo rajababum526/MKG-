@@ -126,18 +126,17 @@ export interface LoksewaNoteMeta {
   level: string;
   language: 'Nepali' | 'English' | 'Bilingual';
   description: string;
-  originalFileName: string;
-  storedFileName: string;
-  fileSizeBytes: number;
-  downloads: number;
+  driveFileId: string;
+  driveUrl: string;
+  previewUrl: string;
+  downloadUrl: string;
+  opens: number;
   featured: boolean;
   published: boolean;
-  uploadedAt: string;
+  addedAt: string;
 }
 
-export type LoksewaPublicNote = Omit<LoksewaNoteMeta, 'storedFileName'> & {
-  downloadUrl: string;
-};
+export type LoksewaPublicNote = LoksewaNoteMeta;
 
 export const LOKSEWA_SUBJECTS = [
   'Computer Science & IT',
@@ -227,8 +226,8 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
       a: 'Yes. Every tool on MKG Cyber Security is strictly defensive and non-intrusive—checking password entropy locally in your browser, inspecting public HTTP security headers, resolving public DNS/RDAP records, and assessing defensive readiness on authorized assets.',
     },
     {
-      q: 'Where can I download Loksewa IT & Cyber Security PDF notes?',
-      a: 'Visit the Loksewa Notes section from the top menu to browse, preview online, filter by subject or exam level, and download PDF study notes published directly by Megha Kumari Gupta.',
+      q: 'Where can I open Loksewa IT & Cyber Security PDF notes?',
+      a: 'Visit the Loksewa Notes section from the top menu to browse, filter by subject or exam level, preview online, and open or download PDF study notes directly via public Google Drive links—no sign-up required.',
     },
     {
       q: 'How does MKG Cyber AI keep my questions and data secure?',

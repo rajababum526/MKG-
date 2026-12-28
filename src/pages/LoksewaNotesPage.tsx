@@ -14,6 +14,7 @@ import {
   Award,
   Flame,
   Filter,
+  ExternalLink,
 } from 'lucide-react';
 import { useSiteContent } from '../context/SiteContentContext';
 import { LOKSEWA_LEVELS, LOKSEWA_SUBJECTS, LoksewaPublicNote } from '../types/siteContent';
@@ -132,14 +133,6 @@ const LOKSEWA_QUIZ_QUESTIONS: QuizQuestion[] = [
   },
 ];
 
-function formatFileSize(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return '0 KB';
-  if (bytes < 1024 * 1024) {
-    return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  }
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-}
-
 function formatDate(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
@@ -184,9 +177,19 @@ export const LoksewaNotesPage: React.FC = () => {
       })
       .sort((a, b) => {
         if (a.featured !== b.featured) return a.featured ? -1 : 1;
-        return b.uploadedAt.localeCompare(a.uploadedAt);
+        return (b.addedAt || '').localeCompare(a.addedAt || '');
       });
   }, [publishedNotes, search, subject, level, language]);
+
+  const recordOpen = (noteId: string) => {
+    fetch(`/api/loksewa/notes/${encodeURIComponent(noteId)}/open`, { method: 'POST' })
+      .then(() => {
+        window.setTimeout(() => refreshLoksewaNotes(false), 300);
+      })
+      .catch(() => {
+        // Non-fatal counter update
+      });
+  };
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -230,7 +233,7 @@ export const LoksewaNotesPage: React.FC = () => {
     setQuizFinished(false);
   };
 
-  const totalDownloads = publishedNotes.reduce((sum, n) => sum + (n.downloads || 0), 0);
+  const totalOpens = publishedNotes.reduce((sum, n) => sum + (n.opens || 0), 0);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-14 space-y-10">
@@ -242,8 +245,8 @@ export const LoksewaNotesPage: React.FC = () => {
             Loksewa PDF Notes &amp; Practice Quiz
           </h1>
           <p className="text-base text-slate-300 leading-relaxed">
-            Curated Loksewa Computer Operator, IT Officer, Nayab Subba, Kharidar, and Banking PDF notes uploaded
-            directly by Megha Kumari Gupta—paired with an interactive IT &amp; Cyber Security MCQ quiz.
+            Curated Loksewa Computer Operator, IT Officer, Nayab Subba, Kharidar, and Banking PDF notes via direct
+            Google Drive links—open and read instantly with zero sign-up required.
           </p>
         </div>
 
@@ -253,8 +256,8 @@ export const LoksewaNotesPage: React.FC = () => {
             <p className="text-xs text-slate-400">Published PDFs</p>
           </div>
           <div>
-            <p className="font-mono text-2xl font-bold text-[#00D4FF] tabular-nums">{totalDownloads}</p>
-            <p className="text-xs text-slate-400">Total Downloads</p>
+            <p className="font-mono text-2xl font-bold text-[#00D4FF] tabular-nums">{totalOpens}</p>
+            <p className="text-xs text-slate-400">Total Opens</p>
           </div>
           <div>
             <p className="font-mono text-2xl font-bold text-white tabular-nums">{LOKSEWA_QUIZ_QUESTIONS.length}</p>
@@ -425,31 +428,41 @@ export const LoksewaNotesPage: React.FC = () => {
 
                     <div className="space-y-3 pt-4 border-t border-white/10">
                       <p className="text-xs text-slate-400 font-mono tabular-nums">
-                        {formatFileSize(note.fileSizeBytes)} · {formatDate(note.uploadedAt)} · {note.downloads} downloads
+                        Google Drive PDF · {formatDate(note.addedAt)} · {note.opens || 0} opens
                       </p>
                       <div className="grid grid-cols-2 gap-2.5">
                         <button
                           type="button"
-                          onClick={() => setPreviewNote(note)}
-                          className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-white/15 hover:border-[#00D4FF]/60 text-xs font-semibold text-white transition-colors"
-                        >
-                          <Eye className="w-3.5 h-3.5 text-[#00D4FF]" />
-                          Preview
-                        </button>
-                        <a
-                          href={`${note.downloadUrl}?download=1`}
-                          download={note.originalFileName}
                           onClick={() => {
-                            window.setTimeout(() => {
-                              refreshLoksewaNotes(false);
-                            }, 800);
+                            recordOpen(note.id);
+                            setPreviewNote(note);
                           }}
                           className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#1677FF] hover:bg-[#1677FF]/90 text-xs font-semibold text-white transition-colors"
                         >
-                          <Download className="w-3.5 h-3.5" />
+                          <Eye className="w-3.5 h-3.5" />
+                          Open PDF
+                        </button>
+                        <a
+                          href={note.downloadUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={() => recordOpen(note.id)}
+                          className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-white/15 hover:border-[#00D4FF]/60 text-xs font-semibold text-white transition-colors"
+                        >
+                          <Download className="w-3.5 h-3.5 text-[#00D4FF]" />
                           Download
                         </a>
                       </div>
+                      <a
+                        href={note.driveUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() => recordOpen(note.id)}
+                        className="inline-flex items-center justify-center gap-1.5 w-full text-xs text-[#00D4FF] hover:text-white transition-colors pt-0.5"
+                      >
+                        <ExternalLink className="w-3 h-3" />
+                        Open Directly in New Tab (No Sign-Up)
+                      </a>
                     </div>
                   </div>
                 </TiltCard>
@@ -593,7 +606,7 @@ export const LoksewaNotesPage: React.FC = () => {
         </div>
       )}
 
-      {/* Inline PDF Preview Modal */}
+      {/* Inline Google Drive PDF Preview Modal */}
       <AnimatePresence>
         {previewNote && (
           <motion.div
@@ -610,17 +623,27 @@ export const LoksewaNotesPage: React.FC = () => {
               onClick={(e) => e.stopPropagation()}
               className="w-full max-w-5xl h-[86vh] mkg-surface-elevated rounded-2xl overflow-hidden flex flex-col"
             >
-              <div className="flex items-center justify-between gap-4 px-5 py-4 border-b border-white/10">
+              <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-white/10">
                 <div className="min-w-0">
                   <p className="text-xs font-mono text-[#00D4FF] truncate">
                     {previewNote.subject} · {previewNote.level}
                   </p>
                   <h3 className="font-display text-base font-bold text-white truncate">{previewNote.title}</h3>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <a
-                    href={`${previewNote.downloadUrl}?download=1`}
-                    download={previewNote.originalFileName}
+                    href={previewNote.driveUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-white/15 hover:border-[#00D4FF]/60 text-xs font-semibold text-white"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5 text-[#00D4FF]" />
+                    Open in New Tab
+                  </a>
+                  <a
+                    href={previewNote.downloadUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#1677FF] hover:bg-[#1677FF]/90 text-xs font-semibold text-white"
                   >
                     <Download className="w-3.5 h-3.5" />
@@ -637,10 +660,22 @@ export const LoksewaNotesPage: React.FC = () => {
                 </div>
               </div>
               <iframe
-                src={previewNote.downloadUrl}
+                src={previewNote.previewUrl}
                 title={previewNote.title}
+                allow="autoplay"
                 className="flex-1 w-full bg-[#0B1426]"
               />
+              <div className="px-5 py-2.5 border-t border-white/10 bg-[#070B14] text-xs text-slate-400 flex flex-wrap items-center justify-between gap-2">
+                <span>Public Google Drive preview — no login or sign-up required.</span>
+                <a
+                  href={previewNote.driveUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[#00D4FF] hover:underline"
+                >
+                  Trouble viewing? Open directly on Google Drive
+                </a>
+              </div>
             </motion.div>
           </motion.div>
         )}
