@@ -171,6 +171,15 @@ export const SiteContentProvider: React.FC<{ children: React.ReactNode }> = ({ c
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ passcode: passcode.trim() }),
       });
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        return {
+          ok: false,
+          status: res.status === 401 ? 503 : res.status || 503,
+          error:
+            'Admin server is unavailable on this host. Static hosting like Netlify does not run the backend API—use your published full-stack app URL.',
+        };
+      }
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok || !data.token) {
         return { ok: false, status: res.status, error: data.error || 'Invalid passcode.' };
