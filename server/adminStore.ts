@@ -12,14 +12,40 @@ import {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '..');
-const DATA_DIR = path.resolve(ROOT_DIR, 'data');
+const DATA_DIR = process.env.VERCEL
+  ? path.resolve('/tmp', 'mkg-data')
+  : path.resolve(ROOT_DIR, 'data');
 const SITE_CONTENT_FILE = path.resolve(DATA_DIR, 'site-content.json');
 const LOKSEWA_INDEX_FILE = path.resolve(DATA_DIR, 'loksewa-notes.json');
 const ADMIN_AUTH_FILE = path.resolve(DATA_DIR, 'admin-auth.json');
 
-// Ephemeral in-memory signing secret fallback (never written to disk or .env)
-const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+// Use explicit SESSION_SECRET first; otherwise derive from ADMIN_PASSCODE so Vercel
+// serverless instances stay consistent, falling back to ephemeral CSPRNG locally.
+const SESSION_SECRET =
+  process.env.SESSION_SECRET?.trim() ||
+  (process.env.ADMIN_PASSCODE?.trim()
+    ? crypto.createHmac('sha256', 'mkg-session-key-v1').update(process.env.ADMIN_PASSCODE.trim()).digest('hex')
+    : crypto.randomBytes(32).toString('hex'));
 const SESSION_TTL_MS = 4 * 60 * 60 * 1000; // 4 hours
+
+const INITIAL_LOKSEWA_NOTES: LoksewaNoteMeta[] = [
+  {
+    id: 'lok_03b0bffa-6a7',
+    title: 'C programming',
+    subject: 'Computer Science & IT',
+    level: 'Computer Operator',
+    language: 'English',
+    description: '',
+    driveFileId: '1PkdtRqRKplclVBBgNjpHpRZiY_2TUyvj',
+    driveUrl: 'https://drive.google.com/file/d/1PkdtRqRKplclVBBgNjpHpRZiY_2TUyvj/view',
+    previewUrl: 'https://drive.google.com/file/d/1PkdtRqRKplclVBBgNjpHpRZiY_2TUyvj/preview',
+    downloadUrl: 'https://drive.google.com/uc?export=download&id=1PkdtRqRKplclVBBgNjpHpRZiY_2TUyvj',
+    opens: 0,
+    featured: false,
+    published: true,
+    addedAt: '2026-12-28T08:36:45.190Z',
+  },
+];
 
 // Precomputed salted scrypt digest used only when ADMIN_PASSCODE env var and data/admin-auth.json are both unset.
 const DEFAULT_SALT = '674d3391550e531cefa0fcc412435d07';
@@ -423,13 +449,13 @@ export function resetSiteContent(): SiteContent {
 export function readLoksewaNotesMeta(): LoksewaNoteMeta[] {
   ensureDirs();
   if (!fs.existsSync(LOKSEWA_INDEX_FILE)) {
-    return [];
+    return structuredClone(INITIAL_LOKSEWA_NOTES);
   }
   try {
     const raw = JSON.parse(fs.readFileSync(LOKSEWA_INDEX_FILE, 'utf-8'));
-    return Array.isArray(raw) ? raw : [];
+    return Array.isArray(raw) ? raw : structuredClone(INITIAL_LOKSEWA_NOTES);
   } catch {
-    return [];
+    return structuredClone(INITIAL_LOKSEWA_NOTES);
   }
 }
 

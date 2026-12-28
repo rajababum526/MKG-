@@ -292,6 +292,40 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "title", "messages", "createdAt", "updatedAt"]
+    },
+    "SiteContentDoc": {
+      "title": "SiteContentDoc",
+      "description": "Real-time cloud-synced site configuration document for MKG Cyber Security.",
+      "type": "object",
+      "properties": {
+        "payloadJson": { "type": "string", "minLength": 2, "maxLength": 200000 },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["payloadJson", "updatedBy", "updatedAt"]
+    },
+    "LoksewaNote": {
+      "title": "LoksewaNote",
+      "description": "Public Google Drive PDF study note for Loksewa exam preparation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "level": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "language": { "type": "string", "enum": ["Nepali", "English", "Bilingual"] },
+        "description": { "type": "string", "maxLength": 1000 },
+        "driveFileId": { "type": "string", "minLength": 10, "maxLength": 120, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "driveUrl": { "type": "string", "minLength": 20, "maxLength": 300 },
+        "previewUrl": { "type": "string", "minLength": 20, "maxLength": 300 },
+        "downloadUrl": { "type": "string", "minLength": 20, "maxLength": 300 },
+        "opens": { "type": "integer" },
+        "featured": { "type": "boolean" },
+        "published": { "type": "boolean" },
+        "addedAt": { "type": "string", "minLength": 4, "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "subject", "level", "language", "description", "driveFileId", "driveUrl", "previewUrl", "downloadUrl", "opens", "featured", "published", "addedAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -374,6 +408,14 @@
     "/ai_conversations/{convId}": {
       "schema": { "$ref": "#/entities/AiConversation" },
       "description": "MKG Cyber AI user conversation threads."
+    },
+    "/site_content/{docId}": {
+      "schema": { "$ref": "#/entities/SiteContentDoc" },
+      "description": "Real-time cloud-synced site configuration document."
+    },
+    "/loksewa_notes/{noteId}": {
+      "schema": { "$ref": "#/entities/LoksewaNote" },
+      "description": "Real-time cloud-synced Loksewa Google Drive PDF notes."
     }
   }
 }

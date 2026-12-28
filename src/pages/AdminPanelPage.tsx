@@ -22,6 +22,8 @@ import {
   X,
   Star,
   Globe,
+  Cloud,
+  CloudOff,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -33,6 +35,12 @@ import {
   CartesianGrid,
 } from 'recharts';
 import { useSiteContent } from '../context/SiteContentContext';
+import { parseGoogleDrivePdfUrlClient } from '../lib/driveUrl';
+import {
+  deleteLoksewaNoteInCloud,
+  saveSiteContentToCloud,
+  upsertLoksewaNoteInCloud,
+} from '../lib/cloudSync';
 import {
   LOKSEWA_LEVELS,
   LOKSEWA_SUBJECTS,
@@ -51,6 +59,13 @@ export const AdminPanelPage: React.FC<{ onNavigate: (path: string) => void }> = 
     adminExpiresAt,
     usingEnvOverride,
     isAdmin,
+    isCloudAdmin,
+    cloudEmail,
+    cloudUserUid,
+    cloudHasContent,
+    cloudNotesCount,
+    connectCloudAdmin,
+    disconnectCloudAdmin,
     unlockAdmin,
     logoutAdmin,
     saveSiteContent,
@@ -120,6 +135,7 @@ export const AdminPanelPage: React.FC<{ onNavigate: (path: string) => void }> = 
   const [savingNote, setSavingNote] = useState(false);
   const [editingNote, setEditingNote] = useState<LoksewaPublicNote | null>(null);
   const [previewNote, setPreviewNote] = useState<LoksewaPublicNote | null>(null);
+  const [cloudBusy, setCloudBusy] = useState(false);
 
   // Article Editor State
   const [newArticle, setNewArticle] = useState<Omit<SiteCustomArticle, 'id' | 'slug'>>({
@@ -200,98 +216,249 @@ export const AdminPanelPage: React.FC<{ onNavigate: (path: string) => void }> = 
     }
   };
 
+  const handleConnectCloud = async () => {
+    setCloudBusy(true);
+    const res = await connectCloudAdmin();
+    setCloudBusy(false);
+    if (res.ok) {
+      notify('ok', 'Google Cloud Sync connected. All changes now save permanently and update live on Vercel.');
+    } else {
+      notify('err', res.error || 'Could not connect Google Cloud Sync.');
+    }
+  };
+
+  const handleSeedCloudFromLocal = async () => {
+    if (!isCloudAdmin || !cloudUserUid) return;
+    setCloudBusy(true);
+    try {
+      await saveSiteContentToCloud(content, cloudUserUid);
+      for (const note of loksewaNotes) {
+        await upsertLoksewaNoteInCloud(note);
+      }
+      notify('ok', `Synced site content and ${loksewaNotes.length} Loksewa note(s) to Cloud.`);
+    } catch (err) {
+      notify('err', err instanceof Error ? err.message : 'Failed to sync existing data to Cloud.');
+    } finally {
+      setCloudBusy(false);
+    }
+  };
+
   const handleAddDrivePdf = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!adminToken) return;
+    if (!adminToken && !isCloudAdmin) return;
     if (!pdfTitle.trim()) {
       notify('err', 'Please enter a title for the Loksewa note.');
       return;
     }
-    if (!pdfDriveUrl.trim()) {
-      notify('err', 'Please paste a Google Drive PDF URL.');
+    const parsedDrive = parseGoogleDrivePdfUrlClient(pdfDriveUrl.trim());
+    if (!parsedDrive.valid) {
+      notify('err', parsedDrive.error);
       return;
     }
     setSavingNote(true);
+    let savedCloud = false;
+    let savedServer = false;
+    let lastError = '';
+    const noteId = `lok_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+    const newNote: LoksewaPublicNote = {
+      id: noteId,
+      title: pdfTitle.trim(),
+      subject: pdfSubject,
+      level: pdfLevel,
+      language: pdfLanguage,
+      description: pdfDescription.trim(),
+      driveFileId: parsedDrive.fileId,
+      driveUrl: parsedDrive.driveUrl,
+      previewUrl: parsedDrive.previewUrl,
+      downloadUrl: parsedDrive.downloadUrl,
+      opens: 0,
+      featured: pdfFeatured,
+      published: pdfPublished,
+      addedAt: new Date().toISOString(),
+    };
+
     try {
-      const res = await fetch('/api/admin/loksewa/notes', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${adminToken}`,
-        },
-        body: JSON.stringify({
-          title: pdfTitle.trim(),
-          driveUrl: pdfDriveUrl.trim(),
-          subject: pdfSubject,
-          level: pdfLevel,
-          language: pdfLanguage,
-          description: pdfDescription.trim(),
-          featured: pdfFeatured,
-          published: pdfPublished,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        notify('err', data.error || 'Could not save Google Drive link.');
-      } else {
-        notify('ok', `"${pdfTitle.trim()}" added successfully.`);
+      if (isCloudAdmin) {
+        try {
+          await upsertLoksewaNoteInCloud(newNote);
+          savedCloud = true;
+        } catch (err) {
+          lastError = err instanceof Error ? err.message : 'Could not save note to Cloud.';
+        }
+      }
+
+      if (adminToken) {
+        try {
+          const res = await fetch('/api/admin/loksewa/notes', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${adminToken}`,
+            },
+            body: JSON.stringify({
+              title: newNote.title,
+              driveUrl: newNote.driveUrl,
+              subject: newNote.subject,
+              level: newNote.level,
+              language: newNote.language,
+              description: newNote.description,
+              featured: newNote.featured,
+              published: newNote.published,
+            }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (res.ok) {
+            savedServer = true;
+          } else if (!savedCloud) {
+            lastError = data.error || 'Could not save Google Drive link.';
+          }
+        } catch (err) {
+          if (!savedCloud) {
+            lastError = err instanceof Error ? err.message : 'Network error saving PDF link.';
+          }
+        }
+      }
+
+      if (savedCloud || savedServer) {
+        notify('ok', `"${newNote.title}" added and published live.`);
         setPdfTitle('');
         setPdfDriveUrl('');
         setPdfDescription('');
         setPdfFeatured(false);
         setPdfPublished(true);
-        await refreshLoksewaNotes(true);
+        if (!savedCloud) {
+          await refreshLoksewaNotes(true);
+        }
         broadcastUpdate('notes');
+      } else {
+        notify('err', lastError || 'Could not save Google Drive link.');
       }
-    } catch (err) {
-      notify('err', err instanceof Error ? err.message : 'Network error saving PDF link.');
     } finally {
       setSavingNote(false);
     }
   };
 
   const handlePatchNote = async (id: string, patch: Record<string, unknown>) => {
-    if (!adminToken) return;
-    try {
-      const res = await fetch(`/api/admin/loksewa/notes/${encodeURIComponent(id)}`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${adminToken}`,
-        },
-        body: JSON.stringify(patch),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        notify('err', data.error || 'Could not update note.');
-      } else {
-        notify('ok', 'Note updated.');
-        setEditingNote(null);
-        await refreshLoksewaNotes(true);
-        broadcastUpdate('notes');
+    if (!adminToken && !isCloudAdmin) return;
+    let savedCloud = false;
+    let savedServer = false;
+    let lastError = '';
+
+    if (isCloudAdmin) {
+      const existing = loksewaNotes.find((n) => n.id === id);
+      if (existing) {
+        let nextDrive = {
+          driveFileId: existing.driveFileId,
+          driveUrl: existing.driveUrl,
+          previewUrl: existing.previewUrl,
+          downloadUrl: existing.downloadUrl,
+        };
+        if (typeof patch.driveUrl === 'string' && patch.driveUrl.trim()) {
+          const parsed = parseGoogleDrivePdfUrlClient(patch.driveUrl.trim());
+          if (!parsed.valid) {
+            notify('err', parsed.error);
+            return;
+          }
+          nextDrive = {
+            driveFileId: parsed.fileId,
+            driveUrl: parsed.driveUrl,
+            previewUrl: parsed.previewUrl,
+            downloadUrl: parsed.downloadUrl,
+          };
+        }
+        const updated: LoksewaPublicNote = {
+          ...existing,
+          ...nextDrive,
+          title: typeof patch.title === 'string' ? patch.title.trim() : existing.title,
+          subject: typeof patch.subject === 'string' ? patch.subject : existing.subject,
+          level: typeof patch.level === 'string' ? patch.level : existing.level,
+          language:
+            patch.language === 'Nepali' || patch.language === 'English' || patch.language === 'Bilingual'
+              ? patch.language
+              : existing.language,
+          description:
+            typeof patch.description === 'string' ? patch.description.trim() : existing.description,
+          featured: typeof patch.featured === 'boolean' ? patch.featured : existing.featured,
+          published: typeof patch.published === 'boolean' ? patch.published : existing.published,
+        };
+        try {
+          await upsertLoksewaNoteInCloud(updated);
+          savedCloud = true;
+        } catch (err) {
+          lastError = err instanceof Error ? err.message : 'Could not update note in Cloud.';
+        }
       }
-    } catch {
-      notify('err', 'Network error updating note.');
+    }
+
+    if (adminToken) {
+      try {
+        const res = await fetch(`/api/admin/loksewa/notes/${encodeURIComponent(id)}`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${adminToken}`,
+          },
+          body: JSON.stringify(patch),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) {
+          savedServer = true;
+        } else if (!savedCloud) {
+          lastError = data.error || 'Could not update note.';
+        }
+      } catch {
+        if (!savedCloud) lastError = 'Network error updating note.';
+      }
+    }
+
+    if (savedCloud || savedServer) {
+      notify('ok', 'Note updated live.');
+      setEditingNote(null);
+      if (!savedCloud) await refreshLoksewaNotes(true);
+      broadcastUpdate('notes');
+    } else {
+      notify('err', lastError || 'Could not update note.');
     }
   };
 
   const handleDeleteNote = async (note: LoksewaPublicNote) => {
-    if (!adminToken) return;
-    try {
-      const res = await fetch(`/api/admin/loksewa/notes/${encodeURIComponent(note.id)}`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${adminToken}` },
-      });
-      if (!res.ok) {
-        const data = await res.json();
-        notify('err', data.error || 'Failed to delete PDF note.');
-      } else {
-        notify('ok', `Deleted "${note.title}".`);
-        await refreshLoksewaNotes(true);
-        broadcastUpdate('notes');
+    if (!adminToken && !isCloudAdmin) return;
+    let deletedCloud = false;
+    let deletedServer = false;
+    let lastError = '';
+
+    if (isCloudAdmin) {
+      try {
+        await deleteLoksewaNoteInCloud(note.id);
+        deletedCloud = true;
+      } catch (err) {
+        lastError = err instanceof Error ? err.message : 'Failed to delete note from Cloud.';
       }
-    } catch {
-      notify('err', 'Network error deleting note.');
+    }
+
+    if (adminToken) {
+      try {
+        const res = await fetch(`/api/admin/loksewa/notes/${encodeURIComponent(note.id)}`, {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${adminToken}` },
+        });
+        if (res.ok) {
+          deletedServer = true;
+        } else if (!deletedCloud) {
+          const data = await res.json().catch(() => ({}));
+          lastError = data.error || 'Failed to delete PDF note.';
+        }
+      } catch {
+        if (!deletedCloud) lastError = 'Network error deleting note.';
+      }
+    }
+
+    if (deletedCloud || deletedServer) {
+      notify('ok', `Deleted "${note.title}".`);
+      if (!deletedCloud) await refreshLoksewaNotes(true);
+      broadcastUpdate('notes');
+    } else {
+      notify('err', lastError || 'Failed to delete PDF note.');
     }
   };
 
@@ -413,6 +580,28 @@ export const AdminPanelPage: React.FC<{ onNavigate: (path: string) => void }> = 
             </button>
           </form>
 
+          <div className="pt-2 border-t border-white/10 space-y-3">
+            <button
+              type="button"
+              disabled={cloudBusy}
+              onClick={async () => {
+                setCloudBusy(true);
+                setUnlockError('');
+                const res = await connectCloudAdmin();
+                setCloudBusy(false);
+                if (!res.ok) {
+                  setUnlockError(res.error || 'Google Cloud sign-in failed.');
+                } else {
+                  notify('ok', 'Admin Panel unlocked via Google Cloud Sync.');
+                }
+              }}
+              className="w-full py-2.5 rounded-lg border border-white/15 hover:border-[#00D4FF]/60 bg-[#070B14] text-xs font-semibold text-white inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
+            >
+              <Cloud className="w-4 h-4 text-[#00D4FF]" />
+              {cloudBusy ? 'Connecting...' : 'Unlock with Admin Google Account'}
+            </button>
+          </div>
+
           <button
             type="button"
             onClick={() => onNavigate('/')}
@@ -464,6 +653,9 @@ export const AdminPanelPage: React.FC<{ onNavigate: (path: string) => void }> = 
             type="button"
             onClick={async () => {
               await logoutAdmin();
+              if (isCloudAdmin) {
+                await disconnectCloudAdmin();
+              }
               onNavigate('/');
             }}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-rose-500/15 border border-rose-500/40 hover:bg-rose-500/25 text-xs font-semibold text-rose-200"
@@ -471,6 +663,68 @@ export const AdminPanelPage: React.FC<{ onNavigate: (path: string) => void }> = 
             <LogOut className="w-3.5 h-3.5" />
             Lock &amp; Logout
           </button>
+        </div>
+      </div>
+
+      {/* Cloud Sync Status Strip */}
+      <div
+        className={`rounded-2xl p-4 border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+          isCloudAdmin
+            ? 'bg-emerald-500/10 border-emerald-500/35'
+            : 'bg-amber-500/10 border-amber-500/35'
+        }`}
+      >
+        <div className="flex items-start gap-3">
+          {isCloudAdmin ? (
+            <Cloud className="w-5 h-5 text-emerald-300 shrink-0 mt-0.5" />
+          ) : (
+            <CloudOff className="w-5 h-5 text-amber-300 shrink-0 mt-0.5" />
+          )}
+          <div className="text-xs sm:text-sm space-y-0.5">
+            <p className={`font-semibold ${isCloudAdmin ? 'text-emerald-200' : 'text-amber-200'}`}>
+              {isCloudAdmin
+                ? `Cloud Sync Connected (${cloudEmail || 'Admin'})`
+                : 'Connect Cloud Sync for Permanent Real-Time Updates on Vercel'}
+            </p>
+            <p className="text-slate-300 text-xs">
+              {isCloudAdmin
+                ? 'All site edits and Loksewa Google Drive notes save permanently in Firestore and update every visitor live.'
+                : 'Sign in with your authorized admin Google account once so changes stay permanently saved across meghagupta.vercel.app and update live.'}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {isCloudAdmin ? (
+            <>
+              {(!cloudHasContent || cloudNotesCount === 0) && (
+                <button
+                  type="button"
+                  disabled={cloudBusy}
+                  onClick={handleSeedCloudFromLocal}
+                  className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white disabled:opacity-60"
+                >
+                  {cloudBusy ? 'Syncing...' : 'Sync Existing Data to Cloud'}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={disconnectCloudAdmin}
+                className="px-3 py-2 rounded-lg border border-white/15 hover:border-white/30 text-xs text-slate-200"
+              >
+                Disconnect
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              disabled={cloudBusy}
+              onClick={handleConnectCloud}
+              className="px-4 py-2 rounded-lg bg-[#1677FF] hover:bg-[#1677FF]/90 text-xs font-semibold text-white disabled:opacity-60"
+            >
+              {cloudBusy ? 'Connecting...' : 'Connect Google Cloud Sync'}
+            </button>
+          )}
         </div>
       </div>
 
