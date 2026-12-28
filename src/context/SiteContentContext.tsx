@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import {
   DEFAULT_SITE_CONTENT,
   LoksewaPublicNote,
@@ -15,7 +15,8 @@ interface SiteContentContextValue {
   isAdmin: boolean;
   refreshContent: () => Promise<void>;
   refreshLoksewaNotes: (includeDrafts?: boolean) => Promise<void>;
-  unlockAdmin: (passcode: string) => Promise<{ ok: boolean; error?: string }>;
+  broadcastUpdate: (topic: 'content' | 'notes') => void;
+  unlockAdmin: (passcode: string) => Promise<{ ok: boolean; error?: string; status?: number }>;
   logoutAdmin: () => Promise<void>;
   saveSiteContent: (patch: Partial<SiteContent>) => Promise<{ ok: boolean; error?: string }>;
   resetAllSiteContent: () => Promise<{ ok: boolean; error?: string }>;
@@ -23,6 +24,7 @@ interface SiteContentContextValue {
 }
 
 const SiteContentContext = createContext<SiteContentContextValue | null>(null);
+const LIVE_CHANNEL_NAME = 'mkg_live_sync';
 
 export const SiteContentProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [content, setContent] = useState<SiteContent>(DEFAULT_SITE_CONTENT);
@@ -33,10 +35,24 @@ export const SiteContentProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const [adminToken, setAdminToken] = useState<string | null>(null);
   const [adminExpiresAt, setAdminExpiresAt] = useState<number | null>(null);
   const [usingEnvOverride, setUsingEnvOverride] = useState(false);
+  const adminTokenRef = useRef<string | null>(null);
+  const channelRef = useRef<BroadcastChannel | null>(null);
+
+  useEffect(() => {
+    adminTokenRef.current = adminToken;
+  }, [adminToken]);
+
+  const broadcastUpdate = useCallback((topic: 'content' | 'notes') => {
+    try {
+      channelRef.current?.postMessage({ topic, at: Date.now() });
+    } catch {
+      // BroadcastChannel unavailable in older browsers
+    }
+  }, []);
 
   const refreshContent = useCallback(async () => {
     try {
-      const res = await fetch('/api/site-content');
+      const res = await fetch('/api/site-content', { cache: 'no-store' });
       if (res.ok) {
         const data = (await res.json()) as SiteContent;
         setContent(data);
@@ -48,27 +64,88 @@ export const SiteContentProvider: React.FC<{ children: React.ReactNode }> = ({ c
     }
   }, []);
 
-  const refreshLoksewaNotes = useCallback(
-    async (includeDrafts = false) => {
-      try {
-        const url = includeDrafts && adminToken ? '/api/loksewa/notes?all=1' : '/api/loksewa/notes';
-        const res = await fetch(url, {
-          headers: includeDrafts && adminToken ? { Authorization: `Bearer ${adminToken}` } : undefined,
-        });
-        if (res.ok) {
-          const data = (await res.json()) as { notes?: LoksewaPublicNote[] };
-          setLoksewaNotes(Array.isArray(data.notes) ? data.notes : []);
-        }
-      } catch {
-        // Leave existing notes
+  const refreshLoksewaNotes = useCallback(async (includeDrafts = false) => {
+    try {
+      const token = adminTokenRef.current;
+      const shouldInclude = includeDrafts && Boolean(token);
+      const url = shouldInclude ? '/api/loksewa/notes?all=1' : '/api/loksewa/notes';
+      const res = await fetch(url, {
+        cache: 'no-store',
+        headers: shouldInclude && token ? { Authorization: `Bearer ${token}` } : undefined,
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { notes?: LoksewaPublicNote[] };
+        setLoksewaNotes(Array.isArray(data.notes) ? data.notes : []);
       }
-    },
-    [adminToken],
-  );
+    } catch {
+      // Leave existing notes
+    }
+  }, []);
 
+  // Initial load + Real-time SSE + BroadcastChannel + Visibility/Interval safety sync
   useEffect(() => {
     refreshContent();
     refreshLoksewaNotes(false);
+
+    // Same-browser cross-tab instant sync
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        const ch = new BroadcastChannel(LIVE_CHANNEL_NAME);
+        channelRef.current = ch;
+        ch.onmessage = (event: MessageEvent<{ topic?: string }>) => {
+          if (event.data?.topic === 'content') {
+            refreshContent();
+          } else if (event.data?.topic === 'notes') {
+            refreshLoksewaNotes(Boolean(adminTokenRef.current));
+          }
+        };
+      } catch {
+        // Ignore
+      }
+    }
+
+    // Cross-device / cross-user real-time Server-Sent Events stream
+    let source: EventSource | null = null;
+    if (typeof EventSource !== 'undefined') {
+      try {
+        source = new EventSource('/api/live-events');
+        source.addEventListener('content', () => {
+          refreshContent();
+        });
+        source.addEventListener('notes', () => {
+          refreshLoksewaNotes(Boolean(adminTokenRef.current));
+        });
+      } catch {
+        // Fallback polling below handles it
+      }
+    }
+
+    // Re-sync whenever tab regains focus or visibility
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === 'visible') {
+        refreshContent();
+        refreshLoksewaNotes(Boolean(adminTokenRef.current));
+      }
+    };
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+
+    // Lightweight fallback poll every 15s in case proxy buffers SSE
+    const pollTimer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        refreshContent();
+        refreshLoksewaNotes(Boolean(adminTokenRef.current));
+      }
+    }, 15_000);
+
+    return () => {
+      source?.close();
+      channelRef.current?.close();
+      channelRef.current = null;
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+      window.clearInterval(pollTimer);
+    };
   }, [refreshContent, refreshLoksewaNotes]);
 
   // Auto-clear expired admin token in memory
@@ -92,46 +169,50 @@ export const SiteContentProvider: React.FC<{ children: React.ReactNode }> = ({ c
       const res = await fetch('/api/admin/unlock', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ passcode }),
+        body: JSON.stringify({ passcode: passcode.trim() }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok || !data.token) {
-        return { ok: false, error: data.error || 'Invalid passcode.' };
+        return { ok: false, status: res.status, error: data.error || 'Invalid passcode.' };
       }
+      adminTokenRef.current = String(data.token);
       setAdminToken(String(data.token));
       setAdminExpiresAt(typeof data.expiresAt === 'number' ? data.expiresAt : null);
       setUsingEnvOverride(Boolean(data.usingEnvOverride));
-      return { ok: true };
+      return { ok: true, status: 200 };
     } catch {
-      return { ok: false, error: 'Unable to reach admin verification server.' };
+      return { ok: false, status: 0, error: 'Unable to reach admin verification server.' };
     }
   }, []);
 
   const logoutAdmin = useCallback(async () => {
-    if (adminToken) {
+    const token = adminTokenRef.current;
+    if (token) {
       try {
         await fetch('/api/admin/logout', {
           method: 'POST',
-          headers: { Authorization: `Bearer ${adminToken}` },
+          headers: { Authorization: `Bearer ${token}` },
         });
       } catch {
         // Ignore network error on logout
       }
     }
+    adminTokenRef.current = null;
     setAdminToken(null);
     setAdminExpiresAt(null);
     refreshLoksewaNotes(false);
-  }, [adminToken, refreshLoksewaNotes]);
+  }, [refreshLoksewaNotes]);
 
   const saveSiteContent = useCallback(
     async (patch: Partial<SiteContent>) => {
-      if (!adminToken) return { ok: false, error: 'Admin session not active.' };
+      const token = adminTokenRef.current;
+      if (!token) return { ok: false, error: 'Admin session not active.' };
       try {
         const res = await fetch('/api/admin/site-content', {
           method: 'PUT',
           headers: {
             'Content-Type': 'application/json',
-            Authorization: `Bearer ${adminToken}`,
+            Authorization: `Bearer ${token}`,
           },
           body: JSON.stringify(patch),
         });
@@ -140,33 +221,37 @@ export const SiteContentProvider: React.FC<{ children: React.ReactNode }> = ({ c
           return { ok: false, error: data.error || 'Unable to save site content.' };
         }
         setContent(data.content as SiteContent);
+        broadcastUpdate('content');
         return { ok: true };
       } catch {
         return { ok: false, error: 'Network error while saving content.' };
       }
     },
-    [adminToken],
+    [broadcastUpdate],
   );
 
   const resetAllSiteContent = useCallback(async () => {
-    if (!adminToken) return { ok: false, error: 'Admin session not active.' };
+    const token = adminTokenRef.current;
+    if (!token) return { ok: false, error: 'Admin session not active.' };
     try {
       const res = await fetch('/api/admin/site-content/reset', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${adminToken}` },
+        headers: { Authorization: `Bearer ${token}` },
       });
       const data = await res.json();
       if (!res.ok || !data.content) {
         return { ok: false, error: data.error || 'Unable to reset content.' };
       }
       setContent(data.content as SiteContent);
+      broadcastUpdate('content');
       return { ok: true };
     } catch {
       return { ok: false, error: 'Network error while resetting content.' };
     }
-  }, [adminToken]);
+  }, [broadcastUpdate]);
 
   const setSessionState = useCallback((token: string | null, expiresAt: number | null) => {
+    adminTokenRef.current = token;
     setAdminToken(token);
     setAdminExpiresAt(expiresAt);
   }, []);
@@ -183,6 +268,7 @@ export const SiteContentProvider: React.FC<{ children: React.ReactNode }> = ({ c
         isAdmin: Boolean(adminToken),
         refreshContent,
         refreshLoksewaNotes,
+        broadcastUpdate,
         unlockAdmin,
         logoutAdmin,
         saveSiteContent,

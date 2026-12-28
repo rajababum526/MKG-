@@ -6,6 +6,7 @@ import {
   ExternalLink,
   Trash2,
   Eye,
+  EyeOff,
   Download,
   Save,
   RotateCcw,
@@ -55,11 +56,13 @@ export const AdminPanelPage: React.FC<{ onNavigate: (path: string) => void }> = 
     saveSiteContent,
     resetAllSiteContent,
     refreshLoksewaNotes,
+    broadcastUpdate,
     setSessionState,
   } = useSiteContent();
 
   const [tab, setTab] = useState<AdminTab>('overview');
   const [unlockInput, setUnlockInput] = useState('');
+  const [showUnlockPasscode, setShowUnlockPasscode] = useState(false);
   const [unlockBusy, setUnlockBusy] = useState(false);
   const [unlockError, setUnlockError] = useState('');
 
@@ -238,6 +241,7 @@ export const AdminPanelPage: React.FC<{ onNavigate: (path: string) => void }> = 
         setPdfFeatured(false);
         setPdfPublished(true);
         await refreshLoksewaNotes(true);
+        broadcastUpdate('notes');
       }
     } catch (err) {
       notify('err', err instanceof Error ? err.message : 'Network error saving PDF link.');
@@ -264,6 +268,7 @@ export const AdminPanelPage: React.FC<{ onNavigate: (path: string) => void }> = 
         notify('ok', 'Note updated.');
         setEditingNote(null);
         await refreshLoksewaNotes(true);
+        broadcastUpdate('notes');
       }
     } catch {
       notify('err', 'Network error updating note.');
@@ -283,6 +288,7 @@ export const AdminPanelPage: React.FC<{ onNavigate: (path: string) => void }> = 
       } else {
         notify('ok', `Deleted "${note.title}".`);
         await refreshLoksewaNotes(true);
+        broadcastUpdate('notes');
       }
     } catch {
       notify('err', 'Network error deleting note.');
@@ -375,15 +381,28 @@ export const AdminPanelPage: React.FC<{ onNavigate: (path: string) => void }> = 
           </div>
 
           <form onSubmit={handleUnlockSubmit} className="space-y-3 text-left">
-            <input
-              type="password"
-              value={unlockInput}
-              onChange={(e) => setUnlockInput(e.target.value)}
-              placeholder="Administrator passcode"
-              autoComplete="current-password"
-              required
-              className="w-full px-4 py-3 rounded-lg bg-[#070B14] border border-white/15 text-sm text-white focus:outline-none focus:border-[#00D4FF]"
-            />
+            <div className="relative">
+              <input
+                type={showUnlockPasscode ? 'text' : 'password'}
+                value={unlockInput}
+                onChange={(e) => setUnlockInput(e.target.value)}
+                placeholder="Administrator passcode"
+                autoComplete="current-password"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                required
+                className="w-full pl-4 pr-11 py-3 rounded-lg bg-[#070B14] border border-white/15 text-sm text-white focus:outline-none focus:border-[#00D4FF]"
+              />
+              <button
+                type="button"
+                onClick={() => setShowUnlockPasscode((v) => !v)}
+                aria-label={showUnlockPasscode ? 'Hide passcode' : 'Show passcode'}
+                className="absolute right-3 top-3 text-slate-400 hover:text-white"
+              >
+                {showUnlockPasscode ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
             {unlockError && <p className="text-xs text-rose-400">{unlockError}</p>}
             <button
               type="submit"
@@ -419,7 +438,7 @@ export const AdminPanelPage: React.FC<{ onNavigate: (path: string) => void }> = 
           </div>
           <div>
             <p className="text-xs font-mono text-[#00D4FF]">
-              Administrator Session Active {remainingText ? `· Auto-lock in ${remainingText}` : ''}
+              Admin Active · Real-Time Sync On {remainingText ? `· Auto-lock in ${remainingText}` : ''}
             </p>
             <h1 className="font-display text-2xl font-bold text-white">MKG Admin Command Center</h1>
           </div>

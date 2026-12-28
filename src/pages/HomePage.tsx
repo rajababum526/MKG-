@@ -71,7 +71,11 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
         return;
       }
       setNewsletterStatus('error');
-      setNewsletterMessage('Please enter a valid email address.');
+      setNewsletterMessage(
+        adminRes.status && adminRes.status !== 401
+          ? adminRes.error || 'Please try again in a moment.'
+          : 'Please enter a valid email address.',
+      );
       return;
     }
 
@@ -728,6 +732,9 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
                 placeholder={content.newsletter.placeholder}
                 required
                 autoComplete="email"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
                 aria-label="Email address for security newsletter"
                 className="flex-1 px-4 py-3 rounded-lg bg-[#070B14] border border-white/15 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-[#00D4FF]"
               />

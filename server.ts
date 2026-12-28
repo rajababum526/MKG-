@@ -803,7 +803,46 @@ app.get('/api/threats/live', rateLimit(30), async (_req, res) => {
   });
 });
 
-// 9. MKG Admin Panel & Dynamic Site Content + Loksewa PDF Library
+// 9. MKG Admin Panel, Real-Time Sync (SSE) & Dynamic Site Content + Loksewa PDF Library
+const liveClients = new Set<express.Response>();
+
+function broadcastLiveEvent(topic: 'content' | 'notes', payload: Record<string, unknown> = {}) {
+  const data = JSON.stringify({ topic, at: Date.now(), ...payload });
+  const frame = `event: ${topic}\ndata: ${data}\n\n`;
+  for (const client of liveClients) {
+    try {
+      client.write(frame);
+    } catch {
+      liveClients.delete(client);
+    }
+  }
+}
+
+app.get('/api/live-events', (req, res) => {
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  res.flushHeaders?.();
+
+  res.write(`event: connected\ndata: ${JSON.stringify({ ok: true, at: Date.now() })}\n\n`);
+  liveClients.add(res);
+
+  const heartbeat = setInterval(() => {
+    try {
+      res.write(': keepalive\n\n');
+    } catch {
+      clearInterval(heartbeat);
+      liveClients.delete(res);
+    }
+  }, 20_000);
+
+  req.on('close', () => {
+    clearInterval(heartbeat);
+    liveClients.delete(res);
+  });
+});
+
 function requireAdmin(req: express.Request, res: express.Response, next: express.NextFunction) {
   const check = verifyAdminToken(req.headers.authorization);
   if (!check.valid) {
@@ -812,7 +851,7 @@ function requireAdmin(req: express.Request, res: express.Response, next: express
   return next();
 }
 
-app.post('/api/admin/unlock', rateLimit(15), (req, res) => {
+app.post('/api/admin/unlock', rateLimit(30), (req, res) => {
   const { passcode } = (req.body || {}) as { passcode?: string };
   if (typeof passcode !== 'string' || !passcode.trim()) {
     return res.status(400).json({ ok: false, error: 'Please enter a valid passcode.' });
@@ -865,12 +904,14 @@ app.put('/api/admin/passcode', rateLimit(10), requireAdmin, (req, res) => {
 });
 
 app.get('/api/site-content', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   return res.json(readSiteContent());
 });
 
 app.put('/api/admin/site-content', requireAdmin, (req, res) => {
   try {
     const updated = writeSiteContent(req.body || {});
+    broadcastLiveEvent('content', { updatedAt: updated.updatedAt });
     return res.json({ ok: true, content: updated });
   } catch (err: unknown) {
     return res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to save site content.' });
@@ -879,11 +920,13 @@ app.put('/api/admin/site-content', requireAdmin, (req, res) => {
 
 app.post('/api/admin/site-content/reset', requireAdmin, (_req, res) => {
   const fresh = resetSiteContent();
+  broadcastLiveEvent('content', { updatedAt: fresh.updatedAt });
   return res.json({ ok: true, content: fresh });
 });
 
 // Loksewa Google Drive PDF Notes Endpoints
 app.get('/api/loksewa/notes', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   const notes = readLoksewaNotesMeta().filter((n) => Boolean(n.driveFileId && n.driveUrl));
   const wantsAll = req.query.all === '1' && verifyAdminToken(req.headers.authorization).valid;
   const filtered = wantsAll ? notes : notes.filter((n) => n.published);
@@ -900,6 +943,7 @@ app.post('/api/loksewa/notes/:id/open', rateLimit(60), (req, res) => {
   }
   note.opens = (Number(note.opens) || 0) + 1;
   writeLoksewaNotesMeta(notes);
+  broadcastLiveEvent('notes', { action: 'opened', id, opens: note.opens });
   return res.json({ ok: true, opens: note.opens });
 });
 
@@ -951,6 +995,7 @@ app.post('/api/admin/loksewa/notes', requireAdmin, (req, res) => {
     const notes = readLoksewaNotesMeta().filter((n) => Boolean(n.driveFileId && n.driveUrl));
     notes.unshift(newNote);
     writeLoksewaNotesMeta(notes);
+    broadcastLiveEvent('notes', { action: 'added', id: newNote.id });
 
     return res.status(201).json({ ok: true, note: toPublicLoksewaNote(newNote) });
   } catch (err: unknown) {
@@ -1004,6 +1049,7 @@ app.patch('/api/admin/loksewa/notes/:id', requireAdmin, (req, res) => {
     published: typeof body.published === 'boolean' ? body.published : existing.published,
   };
   writeLoksewaNotesMeta(notes);
+  broadcastLiveEvent('notes', { action: 'updated', id });
   return res.json({ ok: true, note: toPublicLoksewaNote(notes[idx]) });
 });
 
@@ -1016,6 +1062,7 @@ app.delete('/api/admin/loksewa/notes/:id', requireAdmin, (req, res) => {
   }
   const remaining = notes.filter((n) => n.id !== id);
   writeLoksewaNotesMeta(remaining);
+  broadcastLiveEvent('notes', { action: 'deleted', id });
   return res.json({ ok: true });
 });
 
