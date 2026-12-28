@@ -2,8 +2,8 @@ import React, { useState } from 'react';
 import { ShieldCheck, BookOpen, HelpCircle, Check, Lock, Radar, Bot } from 'lucide-react';
 import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../lib/firebase';
-import { FAQ_ITEMS } from '../data/catalog';
 import { isValidEmail, makeSafeId, sanitizeText, VALIDATION_LIMITS } from '../lib/validation';
+import { useSiteContent } from '../context/SiteContentContext';
 import founderPortrait from '../assets/images/megha_kumari_gupta_portrait.jpg';
 import { FounderCvSection } from '../components/FounderCvSection';
 
@@ -433,26 +433,28 @@ export const DocumentationPage: React.FC<StaticPageProps> = ({ onNavigate }) => 
 export const HelpAndFaqPage: React.FC<{ mode: 'help' | 'faq'; onNavigate: (path: string) => void }> = ({
   mode,
   onNavigate,
-}) => (
-  <div className="max-w-4xl mx-auto px-4 sm:px-6 py-14 space-y-10">
-    <div className="space-y-3">
-      <p className="text-xs font-mono text-[#00D4FF]">Support & Guidance</p>
-      <h1 className="font-display text-3xl sm:text-4xl font-bold">
-        {mode === 'help' ? 'MKG Help Center' : 'Frequently Asked Questions'}
-      </h1>
-      <p className="text-base text-slate-300">
-        Answers on defensive tools, MKG Cyber AI, PDF reports, and threat intelligence.
-      </p>
-    </div>
+}) => {
+  const { content } = useSiteContent();
+  return (
+    <div className="max-w-4xl mx-auto px-4 sm:px-6 py-14 space-y-10">
+      <div className="space-y-3">
+        <p className="text-xs font-mono text-[#00D4FF]">Support & Guidance</p>
+        <h1 className="font-display text-3xl sm:text-4xl font-bold">
+          {mode === 'help' ? 'MKG Help Center' : 'Frequently Asked Questions'}
+        </h1>
+        <p className="text-base text-slate-300">
+          Answers on defensive tools, MKG Cyber AI, Loksewa notes, PDF reports, and threat intelligence.
+        </p>
+      </div>
 
-    <div className="space-y-4">
-      {FAQ_ITEMS.map((item) => (
-        <div key={item.q} className="mkg-surface rounded-2xl p-6 space-y-2">
-          <h2 className="font-display text-lg font-bold text-white">{item.q}</h2>
-          <p className="text-sm text-slate-300 leading-relaxed">{item.a}</p>
-        </div>
-      ))}
-    </div>
+      <div className="space-y-4">
+        {content.faqs.map((item) => (
+          <div key={item.q} className="mkg-surface rounded-2xl p-6 space-y-2">
+            <h2 className="font-display text-lg font-bold text-white">{item.q}</h2>
+            <p className="text-sm text-slate-300 leading-relaxed">{item.a}</p>
+          </div>
+        ))}
+      </div>
 
     <div className="mkg-surface-elevated rounded-2xl p-6 flex flex-wrap items-center justify-between gap-4">
       <div>
@@ -467,8 +469,9 @@ export const HelpAndFaqPage: React.FC<{ mode: 'help' | 'faq'; onNavigate: (path:
         Open Support Ticket
       </button>
     </div>
-  </div>
-);
+    </div>
+  );
+};
 
 export const LegalPage: React.FC<{ mode: 'privacy' | 'terms' }> = ({ mode }) => (
   <div className="max-w-4xl mx-auto px-4 sm:px-6 py-14 space-y-6">

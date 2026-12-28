@@ -1,40 +1,23 @@
-import React, { useState, useEffect, Suspense, lazy } from 'react';
+import React, { useState, useEffect } from 'react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Layout } from './components/Layout';
+import { SiteContentProvider } from './context/SiteContentContext';
 import { HomePage } from './pages/HomePage';
-
-// Lazy-load secondary pages for fast initial bundle loading
-const ToolsPage = lazy(() => import('./pages/ToolsPage').then((m) => ({ default: m.ToolsPage })));
-const AiAssistantPage = lazy(() =>
-  import('./pages/AiAssistantPage').then((m) => ({ default: m.AiAssistantPage })),
-);
-const ThreatIntelPage = lazy(() =>
-  import('./pages/ThreatIntelPage').then((m) => ({ default: m.ThreatIntelPage })),
-);
-const NewsResearchPage = lazy(() =>
-  import('./pages/NewsResearchPage').then((m) => ({ default: m.NewsResearchPage })),
-);
-const CommunityPage = lazy(() =>
-  import('./pages/CommunityPage').then((m) => ({ default: m.CommunityPage })),
-);
-const AboutPage = lazy(() =>
-  import('./pages/StaticAndSupportPages').then((m) => ({ default: m.AboutPage })),
-);
-const PricingPage = lazy(() =>
-  import('./pages/StaticAndSupportPages').then((m) => ({ default: m.PricingPage })),
-);
-const ContactAndDisclosurePage = lazy(() =>
-  import('./pages/StaticAndSupportPages').then((m) => ({ default: m.ContactAndDisclosurePage })),
-);
-const DocumentationPage = lazy(() =>
-  import('./pages/StaticAndSupportPages').then((m) => ({ default: m.DocumentationPage })),
-);
-const HelpAndFaqPage = lazy(() =>
-  import('./pages/StaticAndSupportPages').then((m) => ({ default: m.HelpAndFaqPage })),
-);
-const LegalPage = lazy(() =>
-  import('./pages/StaticAndSupportPages').then((m) => ({ default: m.LegalPage })),
-);
+import { ToolsPage } from './pages/ToolsPage';
+import { AiAssistantPage } from './pages/AiAssistantPage';
+import { ThreatIntelPage } from './pages/ThreatIntelPage';
+import { NewsResearchPage } from './pages/NewsResearchPage';
+import { CommunityPage } from './pages/CommunityPage';
+import {
+  AboutPage,
+  PricingPage,
+  ContactAndDisclosurePage,
+  DocumentationPage,
+  HelpAndFaqPage,
+  LegalPage,
+} from './pages/StaticAndSupportPages';
+import { LoksewaNotesPage } from './pages/LoksewaNotesPage';
+import { AdminPanelPage } from './pages/AdminPanelPage';
 
 const ROUTE_SEO: Record<string, { title: string; description: string }> = {
   '/': {
@@ -106,6 +89,14 @@ const ROUTE_SEO: Record<string, { title: string; description: string }> = {
     title: 'FAQ | Megha Kumari Gupta Cyber Security',
     description: 'Frequently asked questions about Megha Kumari Gupta Cyber Security.',
   },
+  '/loksewa-notes': {
+    title: 'Loksewa PDF Notes & Practice Quiz | Megha Kumari Gupta Cyber Security',
+    description: 'Browse, preview, and download Loksewa IT, Computer, and Cyber Security PDF notes and practice MCQs.',
+  },
+  '/admin': {
+    title: 'Admin Command Center | Megha Kumari Gupta Cyber Security',
+    description: 'Manage site content, FAQs, Founder CV details, articles, and Loksewa PDF notes.',
+  },
 };
 
 export default function App() {
@@ -175,6 +166,10 @@ export default function App() {
         return <HelpAndFaqPage mode="help" onNavigate={navigate} />;
       case '/faq':
         return <HelpAndFaqPage mode="faq" onNavigate={navigate} />;
+      case '/loksewa-notes':
+        return <LoksewaNotesPage />;
+      case '/admin':
+        return <AdminPanelPage onNavigate={navigate} />;
       default:
         return <HomePage onNavigate={navigate} />;
     }
@@ -182,17 +177,11 @@ export default function App() {
 
   return (
     <ErrorBoundary>
-      <Layout currentPath={currentPath} onNavigate={navigate}>
-        <Suspense
-          fallback={
-            <div className="max-w-7xl mx-auto px-4 py-16 text-sm text-slate-400">
-              Loading Megha Kumari Gupta Cyber Security...
-            </div>
-          }
-        >
+      <SiteContentProvider>
+        <Layout currentPath={currentPath} onNavigate={navigate}>
           {renderRoute()}
-        </Suspense>
-      </Layout>
+        </Layout>
+      </SiteContentProvider>
     </ErrorBoundary>
   );
 }

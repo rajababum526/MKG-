@@ -4,6 +4,7 @@ import { collection, query, where, limit, getDocs } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { BLOG_CATEGORIES, INITIAL_ARTICLES, ArticleItem } from '../data/catalog';
 import { makeSafeId, sanitizeText, VALIDATION_LIMITS } from '../lib/validation';
+import { useSiteContent } from '../context/SiteContentContext';
 
 interface NewsResearchPageProps {
   mode: 'news' | 'research';
@@ -13,9 +14,10 @@ const BOOKMARKS_KEY = 'mkg_bookmarks';
 const COMMENTS_KEY = 'mkg_article_comments';
 
 export const NewsResearchPage: React.FC<NewsResearchPageProps> = ({ mode }) => {
+  const { content } = useSiteContent();
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState<string>('All');
-  const [articles, setArticles] = useState<ArticleItem[]>(INITIAL_ARTICLES);
+  const [remoteArticles, setRemoteArticles] = useState<ArticleItem[]>([]);
   const [activeArticle, setActiveArticle] = useState<ArticleItem | null>(null);
   const [bookmarkedIds, setBookmarkedIds] = useState<Record<string, boolean>>(() => {
     try {
@@ -53,7 +55,7 @@ export const NewsResearchPage: React.FC<NewsResearchPageProps> = ({ mode }) => {
               content: String(data.content || ''),
             };
           });
-          setArticles([...remote, ...INITIAL_ARTICLES]);
+          setRemoteArticles(remote);
         }
       } catch {
         // Use initial catalog seamlessly
@@ -61,6 +63,22 @@ export const NewsResearchPage: React.FC<NewsResearchPageProps> = ({ mode }) => {
     };
     loadFirestoreArticles();
   }, []);
+
+  const customMapped: ArticleItem[] = content.customArticles.map((art) => ({
+    id: art.id,
+    slug: art.slug,
+    title: art.title,
+    category: (art.category as ArticleItem['category']) || 'Cybersecurity News',
+    authorName: art.authorName || 'Megha Kumari Gupta',
+    publishedDate: art.publishedDate || 'Published',
+    readingTime: art.readingTime || '5 min read',
+    featured: Boolean(art.featured),
+    isResearchReport: Boolean(art.isResearchReport),
+    summary: art.summary || '',
+    content: art.content || '',
+  }));
+
+  const articles = [...customMapped, ...remoteArticles, ...INITIAL_ARTICLES];
 
   useEffect(() => {
     if (!activeArticle) return;

@@ -6,9 +6,26 @@ import dns from 'dns/promises';
 import net from 'net';
 import tls from 'tls';
 import { fileURLToPath } from 'url';
+import crypto from 'crypto';
 import { GoogleGenAI } from '@google/genai';
 import { initializeApp, getApps, getApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
+import {
+  invalidateAllAdminSessions,
+  issueAdminToken,
+  readLoksewaNotesMeta,
+  readSiteContent,
+  resetSiteContent,
+  resolveSafePdfPath,
+  sanitizeString,
+  toPublicLoksewaNote,
+  updateAdminPasscode,
+  verifyAdminPasscode,
+  verifyAdminToken,
+  writeLoksewaNotesMeta,
+  writeSiteContent,
+} from './server/adminStore.ts';
+import type { LoksewaNoteMeta } from './src/types/siteContent.ts';
 
 dotenv.config();
 
@@ -784,6 +801,258 @@ app.get('/api/threats/live', rateLimit(30), async (_req, res) => {
     lastUpdated: new Date(now).toISOString(),
     ...threatCache,
   });
+});
+
+// 9. MKG Admin Panel & Dynamic Site Content + Loksewa PDF Library
+function requireAdmin(req: express.Request, res: express.Response, next: express.NextFunction) {
+  const check = verifyAdminToken(req.headers.authorization);
+  if (!check.valid) {
+    return res.status(401).json({ error: 'Admin authorization required. Please unlock the Admin Panel.' });
+  }
+  return next();
+}
+
+app.post('/api/admin/unlock', rateLimit(15), (req, res) => {
+  const { passcode } = (req.body || {}) as { passcode?: string };
+  if (typeof passcode !== 'string' || !passcode.trim()) {
+    return res.status(400).json({ ok: false, error: 'Please enter a valid passcode.' });
+  }
+  if (!verifyAdminPasscode(passcode.trim())) {
+    return res.status(401).json({ ok: false, error: 'Invalid passcode.' });
+  }
+  const session = issueAdminToken();
+  return res.json({
+    ok: true,
+    token: session.token,
+    expiresAt: session.expiresAt,
+    usingEnvOverride: Boolean(process.env.ADMIN_PASSCODE?.trim()),
+  });
+});
+
+app.get('/api/admin/session', (req, res) => {
+  const check = verifyAdminToken(req.headers.authorization);
+  return res.json({
+    authenticated: check.valid,
+    expiresAt: check.expiresAt || null,
+    usingEnvOverride: Boolean(process.env.ADMIN_PASSCODE?.trim()),
+  });
+});
+
+app.post('/api/admin/logout', requireAdmin, (_req, res) => {
+  invalidateAllAdminSessions();
+  return res.json({ ok: true });
+});
+
+app.put('/api/admin/passcode', rateLimit(10), requireAdmin, (req, res) => {
+  const { currentPasscode, newPasscode } = (req.body || {}) as {
+    currentPasscode?: string;
+    newPasscode?: string;
+  };
+  if (typeof currentPasscode !== 'string' || !verifyAdminPasscode(currentPasscode.trim())) {
+    return res.status(403).json({ error: 'Current passcode is incorrect.' });
+  }
+  if (typeof newPasscode !== 'string' || newPasscode.trim().length < 6 || newPasscode.trim().length > 128) {
+    return res.status(400).json({ error: 'New passcode must be between 6 and 128 characters.' });
+  }
+  const result = updateAdminPasscode(newPasscode.trim());
+  const session = issueAdminToken();
+  return res.json({
+    ok: true,
+    token: session.token,
+    expiresAt: session.expiresAt,
+    overriddenByEnv: result.overriddenByEnv,
+  });
+});
+
+app.get('/api/site-content', (_req, res) => {
+  return res.json(readSiteContent());
+});
+
+app.put('/api/admin/site-content', requireAdmin, (req, res) => {
+  try {
+    const updated = writeSiteContent(req.body || {});
+    return res.json({ ok: true, content: updated });
+  } catch (err: unknown) {
+    return res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to save site content.' });
+  }
+});
+
+app.post('/api/admin/site-content/reset', requireAdmin, (_req, res) => {
+  const fresh = resetSiteContent();
+  return res.json({ ok: true, content: fresh });
+});
+
+// Loksewa PDF Notes Endpoints
+app.get('/api/loksewa/notes', (req, res) => {
+  const notes = readLoksewaNotesMeta();
+  const wantsAll = req.query.all === '1' && verifyAdminToken(req.headers.authorization).valid;
+  const filtered = wantsAll ? notes : notes.filter((n) => n.published);
+  filtered.sort((a, b) => new Date(b.uploadedAt).getTime() - new Date(a.uploadedAt).getTime());
+  return res.json({ notes: filtered.map(toPublicLoksewaNote) });
+});
+
+app.get('/api/loksewa/files/:id', (req, res) => {
+  const id = String(req.params.id || '');
+  const notes = readLoksewaNotesMeta();
+  const note = notes.find((n) => n.id === id);
+  if (!note) {
+    return res.status(404).json({ error: 'Loksewa PDF note not found.' });
+  }
+  const isAuthorizedAdmin = verifyAdminToken(req.headers.authorization).valid;
+  if (!note.published && !isAuthorizedAdmin) {
+    return res.status(404).json({ error: 'Loksewa PDF note is not publicly available.' });
+  }
+  const filePath = resolveSafePdfPath(note.storedFileName);
+  if (!filePath || !fs.existsSync(filePath)) {
+    return res.status(404).json({ error: 'Stored PDF file missing.' });
+  }
+
+  if (req.query.download === '1') {
+    note.downloads = (note.downloads || 0) + 1;
+    writeLoksewaNotesMeta(notes);
+  }
+
+  const safeDownloadName = (note.originalFileName || `${note.title}.pdf`)
+    .replace(/[^a-zA-Z0-9._\- ]/g, '_')
+    .slice(0, 120);
+  const finalName = safeDownloadName.toLowerCase().endsWith('.pdf')
+    ? safeDownloadName
+    : `${safeDownloadName}.pdf`;
+
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader(
+    'Content-Disposition',
+    `${req.query.download === '1' ? 'attachment' : 'inline'}; filename="${finalName}"`,
+  );
+  return res.sendFile(filePath);
+});
+
+app.post(
+  '/api/admin/loksewa/notes',
+  requireAdmin,
+  express.json({ limit: '16mb' }),
+  (req, res) => {
+    try {
+      const body = (req.body || {}) as {
+        title?: string;
+        subject?: string;
+        level?: string;
+        language?: string;
+        description?: string;
+        fileName?: string;
+        fileBase64?: string;
+        featured?: boolean;
+        published?: boolean;
+      };
+
+      const title = sanitizeString(body.title, 180);
+      if (title.length < 2) {
+        return res.status(400).json({ error: 'Please provide a descriptive note title.' });
+      }
+      if (typeof body.fileBase64 !== 'string' || !body.fileBase64.trim()) {
+        return res.status(400).json({ error: 'Please select a PDF file to upload.' });
+      }
+
+      const rawBase64 = body.fileBase64.replace(/^data:application\/pdf;base64,/i, '').trim();
+      const buffer = Buffer.from(rawBase64, 'base64');
+      const MAX_BYTES = 10 * 1024 * 1024; // 10 MB
+      if (buffer.length < 10 || buffer.length > MAX_BYTES) {
+        return res.status(400).json({ error: 'PDF file must be between 10 bytes and 10 MB.' });
+      }
+
+      // Verify genuine PDF magic header (%PDF-)
+      if (buffer.subarray(0, 5).toString('ascii') !== '%PDF-') {
+        return res.status(400).json({ error: 'Invalid file format. Only authentic PDF files (%PDF-) are accepted.' });
+      }
+
+      const id = `lok_${crypto.randomUUID().slice(0, 12)}`;
+      const storedFileName = `${crypto.randomUUID()}.pdf`;
+      const destPath = resolveSafePdfPath(storedFileName);
+      if (!destPath) {
+        return res.status(500).json({ error: 'Unable to allocate safe file path.' });
+      }
+
+      fs.writeFileSync(destPath, buffer);
+
+      const allowedLangs: Array<'Nepali' | 'English' | 'Bilingual'> = ['Nepali', 'English', 'Bilingual'];
+      const lang = allowedLangs.includes(body.language as 'Nepali' | 'English' | 'Bilingual')
+        ? (body.language as 'Nepali' | 'English' | 'Bilingual')
+        : 'Bilingual';
+
+      const newNote: LoksewaNoteMeta = {
+        id,
+        title,
+        subject: sanitizeString(body.subject, 80, 'Computer Science & IT'),
+        level: sanitizeString(body.level, 80, 'Computer Operator'),
+        language: lang,
+        description: sanitizeString(body.description, 600),
+        originalFileName: sanitizeString(body.fileName, 140, `${title}.pdf`),
+        storedFileName,
+        fileSizeBytes: buffer.length,
+        downloads: 0,
+        featured: Boolean(body.featured),
+        published: body.published !== false,
+        uploadedAt: new Date().toISOString(),
+      };
+
+      const notes = readLoksewaNotesMeta();
+      notes.unshift(newNote);
+      writeLoksewaNotesMeta(notes);
+
+      return res.status(201).json({ ok: true, note: toPublicLoksewaNote(newNote) });
+    } catch (err: unknown) {
+      return res.status(500).json({ error: err instanceof Error ? err.message : 'PDF upload failed.' });
+    }
+  },
+);
+
+app.patch('/api/admin/loksewa/notes/:id', requireAdmin, (req, res) => {
+  const id = String(req.params.id || '');
+  const notes = readLoksewaNotesMeta();
+  const idx = notes.findIndex((n) => n.id === id);
+  if (idx === -1) {
+    return res.status(404).json({ error: 'Note not found.' });
+  }
+  const body = (req.body || {}) as Partial<LoksewaNoteMeta>;
+  const existing = notes[idx];
+  const allowedLangs: Array<'Nepali' | 'English' | 'Bilingual'> = ['Nepali', 'English', 'Bilingual'];
+  notes[idx] = {
+    ...existing,
+    title: body.title ? sanitizeString(body.title, 180, existing.title) : existing.title,
+    subject: body.subject ? sanitizeString(body.subject, 80, existing.subject) : existing.subject,
+    level: body.level ? sanitizeString(body.level, 80, existing.level) : existing.level,
+    language:
+      body.language && allowedLangs.includes(body.language) ? body.language : existing.language,
+    description:
+      typeof body.description === 'string'
+        ? sanitizeString(body.description, 600)
+        : existing.description,
+    featured: typeof body.featured === 'boolean' ? body.featured : existing.featured,
+    published: typeof body.published === 'boolean' ? body.published : existing.published,
+  };
+  writeLoksewaNotesMeta(notes);
+  return res.json({ ok: true, note: toPublicLoksewaNote(notes[idx]) });
+});
+
+app.delete('/api/admin/loksewa/notes/:id', requireAdmin, (req, res) => {
+  const id = String(req.params.id || '');
+  const notes = readLoksewaNotesMeta();
+  const target = notes.find((n) => n.id === id);
+  if (!target) {
+    return res.status(404).json({ error: 'Note not found.' });
+  }
+  const filePath = resolveSafePdfPath(target.storedFileName);
+  if (filePath && fs.existsSync(filePath)) {
+    try {
+      fs.unlinkSync(filePath);
+    } catch {
+      // Proceed removing metadata
+    }
+  }
+  const remaining = notes.filter((n) => n.id !== id);
+  writeLoksewaNotesMeta(remaining);
+  return res.json({ ok: true });
 });
 
 // Mount Vite dev middleware or serve static dist build

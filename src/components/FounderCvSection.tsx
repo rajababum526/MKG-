@@ -13,11 +13,13 @@ import {
   Mail,
   BookOpen,
 } from 'lucide-react';
-import { FOUNDER_CV } from '../data/founderCv';
+import { useSiteContent } from '../context/SiteContentContext';
 
 type CvFilter = 'all' | 'experience' | 'education' | 'skills' | 'certifications' | 'personal';
 
 export const FounderCvSection: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
+  const { content } = useSiteContent();
+  const FOUNDER_CV = content.cv;
   const [filter, setFilter] = useState<CvFilter>('all');
 
   const showSection = (key: Exclude<CvFilter, 'all'>) => filter === 'all' || filter === key;
