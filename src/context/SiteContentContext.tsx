@@ -139,9 +139,9 @@ export const SiteContentProvider: React.FC<{ children: React.ReactNode }> = ({ c
       const res = await fetch('/api/site-content', { cache: 'no-store' });
       const contentType = res.headers.get('content-type') || '';
       if (res.ok && contentType.includes('application/json')) {
-        const data = (await res.json()) as SiteContent;
-        if (!cloudHasContentRef.current) {
-          setContent(data);
+        const data = (await res.json()) as Partial<SiteContent> & { initialized?: boolean };
+        if (!cloudHasContentRef.current && data.initialized !== false && data.hero && data.cv) {
+          setContent(data as SiteContent);
         }
       }
     } catch {
