@@ -25,7 +25,6 @@ import { INITIAL_ARTICLES } from '../data/catalog';
 import { useSiteContent } from '../context/SiteContentContext';
 import { CyberLiveCanvas } from '../components/CyberLiveCanvas';
 import { AnimatedCyberShield } from '../components/AnimatedCyberShield';
-import { QuickDefenseWidgets } from '../components/QuickDefenseWidgets';
 import { FounderCvSection } from '../components/FounderCvSection';
 import { TypewriterSubtitle, TiltCard } from '../components/MotionExtras';
 import { ReadinessSimulator } from '../components/ReadinessSimulator';
@@ -220,11 +219,6 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
             ))}
           </div>
         </div>
-      </motion.section>
-
-      {/* 3. Live Interactive Security Workbench (Real Tests Right on Homepage) */}
-      <motion.section {...sectionReveal} className="max-w-7xl mx-auto px-4 sm:px-6 py-20 border-b border-white/10">
-        <QuickDefenseWidgets onNavigate={onNavigate} />
       </motion.section>
 
       {/* 4. Interactive Animated Digital Shield & 4-Layer Architecture */}
